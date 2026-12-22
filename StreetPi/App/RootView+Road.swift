@@ -90,6 +90,8 @@ extension RootView {
     /// A session id belongs to one road, so a new road drops it and signs in again.
     func adopt(_ next: ConnectionMode) {
         guard next != mode else { return }
+        awayGravity?.cancel()
+        actionNotice = nil
         mode = next
         let previous = dnsSession.client
         dnsSession.clear()
@@ -220,6 +222,7 @@ extension RootView {
     }
 
     func gatewayChanged() {
+        awayGravity?.cancel()
         loadGatewayForm()
         certificateRecovery.generation += 1
         certificateRecovery.gatewayReply = .noAnswer
@@ -232,39 +235,42 @@ extension RootView {
     /// Runs on its own, so a long wait does not hold the other controls. Face ID already passed.
     func startAwayGravity() async {
         pending = nil
+        let identity = refreshIdentity()
         guard awayGravity == nil else {
             actionNotice = ActionNotice(problem: .busy)
             return
         }
-        guard let client = await preparedClient() else {
+        guard let client = await preparedClient(), identity == refreshIdentity() else {
             actionNotice = ActionNotice(problem: .needsPassword)
             return
         }
         let flow = AwayGravityFlow(
             client: client,
             sleep: { try await Task.sleep(for: .seconds($0)) },
-            onStep: { @MainActor step in actionNotice = step.notice }
+            onStep: { @MainActor step in
+                if !Task.isCancelled, identity == refreshIdentity() { actionNotice = step.notice }
+            }
         )
         awayGravity = Task {
+            defer { awayGravity = nil }
             do {
                 let receipt = try await flow.run()
-                desk = desk.adopting(receipt)
-                actionNotice = ActionNotice(receipt: receipt)
+                guard !Task.isCancelled, identity == refreshIdentity() else {
+                    actionNotice = ActionNotice(receipt: PiholeActions.unconfirmed)
+                    return
+                }
+                publish(receipt)
             } catch let problem as PiholeProblem {
                 actionNotice = ActionNotice(problem: problem)
             } catch {
-                actionNotice = ActionNotice(problem: .offline)
+                actionNotice = ActionNotice(receipt: PiholeActions.unconfirmed)
             }
-            awayGravity = nil
         }
     }
 
     /// Reuses the open reader client, so the next action sends the same session id.
     func preparedClient() async -> PiholeClient? {
-        if let client = dnsSession.client {
-            return client
-        }
-        guard LiveReaderGate.opensSockets else { return nil }
+        guard !LiveGate.usesFixtures, LiveReaderGate.opensSockets else { return nil }
         guard AdBlockerSecrets.password(in: secretStore).isEmpty == false else { return nil }
         return await clientForCurrentSettings()
     }

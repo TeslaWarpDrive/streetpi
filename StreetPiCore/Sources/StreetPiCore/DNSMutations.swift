@@ -31,15 +31,18 @@ extension DNSDesk {
         }
         if let updated = receipt.listsUpdatedAt {
             copy.listsUpdatedAt = updated
+            copy.listsUpdateKnown = true
         }
         return copy
     }
 
     private mutating func upsert(_ name: String, detail: String) {
-        if let index = domains.firstIndex(where: { $0.name == name }) {
+        if let index = domains.firstIndex(where: {
+            $0.name == name && ($0.detail == detail || $0.detail == "\(detail), off")
+        }) {
             domains[index].detail = detail
         } else {
-            domains.append(NamedRow(id: name, name: name, detail: detail))
+            domains.append(NamedRow(id: "\(detail)-\(name)", name: name, detail: detail))
         }
     }
 }

@@ -79,7 +79,27 @@ public actor PiholeClient {
     }
 
     public func blocking() async throws -> DNSBlocking {
-        try PiholeDecode.blocking(from: try await get("/api/dns/blocking"))
+        let data = try await get("/api/dns/blocking")
+        return try PiholeDecode.blocking(from: data, now: now())
+    }
+
+    func hasEnabledExactRule(_ name: String, denied: Bool) async throws -> Bool {
+        struct RuleList: Decodable {
+            struct Rule: Decodable {
+                let domain: String
+                let enabled: Bool
+                let kind: String?
+                let type: String?
+            }
+            let domains: [Rule]
+        }
+        let type = denied ? "deny" : "allow"
+        let data = try await get("/api/domains/\(type)/exact")
+        let rules = try JSONDecoder().decode(RuleList.self, from: data)
+        return rules.domains.contains { rule in
+            rule.enabled && (rule.kind ?? "exact") == "exact" && (rule.type ?? type) == type
+                && DomainName.normalized(rule.domain) == name
+        }
     }
 
     /// No password and no session id. A 200 with `dns: true` means the ad blocker is there.

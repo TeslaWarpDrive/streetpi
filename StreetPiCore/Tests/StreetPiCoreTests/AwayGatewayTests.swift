@@ -415,16 +415,13 @@ final class AwayGravityTests: XCTestCase {
         XCTAssertEqual((0...5).map(AwayGravityFlow.backoffSeconds), [15, 30, 60, 60, 60, 60])
     }
 
-    func testHomeIsUnchanged() async throws {
-        let transport = ScriptedPiholeTransport(steps: [Self.signedIn, .json(524, "")])
+    func testHomeTimeoutDoesNotClaimSuccessOrRepeatTheWrite() async throws {
+        let transport = ScriptedPiholeTransport(steps: [Self.signedIn, summary(100, 5), .json(524, "")])
         let client = PiholeClient(transport: transport, password: { "fixture-password" })
-        do {
-            _ = try await PiholeActions.perform(.updateBlockLists, client: client, now: Date())
-            XCTFail("Expected the 524 to be a failure at home")
-        } catch {
-            XCTAssertEqual(error as? PiholeProblem, .notUnderstood)
-        }
-        XCTAssertEqual(transport.sent.map(\.path), ["/api/auth", "/api/action/gravity"])
+        let receipt = try await PiholeActions.perform(.updateBlockLists, client: client)
+        XCTAssertTrue(receipt.pending)
+        XCTAssertNil(receipt.listsUpdatedAt)
+        XCTAssertEqual(transport.sent.map(\.path), ["/api/auth", "/api/stats/summary", "/api/action/gravity"])
     }
 }
 

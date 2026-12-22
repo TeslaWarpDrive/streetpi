@@ -33,10 +33,11 @@ extension RootView {
     /// A pull that started signed out still paints, because that ask puts the desk back.
     func refreshAdBlocker(_ asked: Bool) async {
         guard asked else { return }
+        let revision = receiptRevision
         let startedSignedOut = signedOut
         let client = await clientForCurrentSettings()
         let board = await refresh(client, now: Date())
-        guard ManualRefresh.mayPaintAdBlocker(
+        guard revision == receiptRevision, ManualRefresh.mayPaintAdBlocker(
             mode: mode, startedSignedOut: startedSignedOut, signedOut: signedOut
         ) else {
             if signedOut { dnsSession.signedIn = false }

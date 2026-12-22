@@ -116,6 +116,7 @@ struct DNSUpkeep: View {
     var wide: Bool
     var now: Date
     var onAction: (HouseholdAction) -> Void
+    @Environment(\.streetPiReachable) private var reachable
 
     var body: some View {
         ControlScreen(wide: wide) {
@@ -142,6 +143,7 @@ struct DNSUpkeep: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Update block lists")
+            .disabled(!reachable)
             if desk.textLogKnown {
                 if let note = desk.textLogReadNote {
                     PlainTile(title: note, line: LiveReadCopy.tryAgain, theme: theme)

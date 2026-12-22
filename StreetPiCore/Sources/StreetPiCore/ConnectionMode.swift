@@ -52,19 +52,13 @@ public enum ConnectionMode: Sendable, Equatable {
         pollFailed && self != .offline
     }
 
-    /// The mailbox is view-only. Offline also holds pause, block, and allow, because those
-    /// writes would change the house under "Can't reach the Pi". Face ID is `ActionPolicy`.
+    /// A retained desk is not permission to change the Pi. Face ID is `ActionPolicy`.
     public func allows(_ action: HouseholdAction) -> Bool {
         switch self {
         case .awayMailbox:
             return AwayGate.allows(action)
         case .offline:
-            switch action {
-            case .pauseAdBlocking, .resumeAdBlocking, .blockDomain, .allowDomain:
-                return false
-            case .refresh, .updateBlockLists, .signOutOfAdBlocker:
-                return true
-            }
+            return !PiholeActionRoute.callsTheAPI(action)
         case .home, .awayLive:
             return true
         }

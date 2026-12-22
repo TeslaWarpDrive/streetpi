@@ -216,10 +216,11 @@ final class ConnectionModeTests: XCTestCase {
         XCTAssertFalse(ConnectionMode.home.looksAgain(readFailed: false, keyRejected: false))
     }
 
-    func testOfflineHoldsPauseBlockAndAllow() throws {
+    func testOfflineHoldsAllPiWrites() throws {
         let pause = HouseholdAction.pauseAdBlocking(try XCTUnwrap(PauseLength(seconds: 30)))
         let held: [HouseholdAction] = [
             pause, .resumeAdBlocking, .blockDomain(named: "ads.example.test"), .allowDomain(named: "ads.example.test"),
+            .updateBlockLists,
         ]
         let gateway = try gateway()
         let mailbox = try mailbox()
@@ -229,7 +230,7 @@ final class ConnectionModeTests: XCTestCase {
             XCTAssertFalse(ConnectionMode.offline.allows(action))
             XCTAssertFalse(ConnectionMode.awayMailbox(mailbox).allows(action))
         }
-        for action in [HouseholdAction.refresh, .updateBlockLists, .signOutOfAdBlocker] {
+        for action in [HouseholdAction.refresh, .signOutOfAdBlocker] {
             XCTAssertTrue(ConnectionMode.offline.allows(action))
         }
         XCTAssertTrue(ConnectionMode.awayMailbox(mailbox).allows(.refresh))

@@ -3,7 +3,8 @@ import StreetPiCore
 
 struct RootView: View {
     @State var clock: Date
-    @State private var screen: HouseScreen
+    @State var screen: HouseScreen
+    @State var receiptRevision = 0
     @State private var section = AppSection.home
     @State var desk: DNSDesk
     @State private var dnsPage: DNSPage?
@@ -303,10 +304,11 @@ struct RootView: View {
         guard LiveReaderGate.opensSockets, currentAccess.watchRefuses == false else { return }
         var failures = 0
         while Task.isCancelled == false, currentAccess.watchRefuses == false {
+            let revision = receiptRevision
             let client = await clientForCurrentSettings()
             let board = await refresh(client, now: Date())
             if Task.isCancelled || currentAccess.watchRefuses { break }
-            apply(board)
+            if revision == receiptRevision { apply(board) }
             failures = board.problem == nil ? 0 : failures + 1
             if mode.looksAgain(readFailed: board.problem == .offline, keyRejected: awayKeyRejected) {
                 noteRead(worked: false)
@@ -319,7 +321,7 @@ struct RootView: View {
     /// A pull looks for the Pi again. A new answer restarts the watch on the right road.
     /// The same road also reads temperature, charts, and monitors, which otherwise wait.
     private func refreshNow() async {
-        guard LiveReaderGate.opensSockets else { return }
+        guard !LiveGate.usesFixtures, LiveReaderGate.opensSockets else { return }
         guard let next = await probeMode() else { return }
         guard next == mode else {
             certificateRecovery.trigger = .manual
@@ -563,7 +565,8 @@ private extension RootView {
     }
 
     private func confirm(_ action: HouseholdAction) async {
-        guard !sending else { return }
+        guard !sending, pending == action else { return }
+        let identity = refreshIdentity()
         let before = ActionPolicy.confirmStep(action, mode: mode, faceID: .notAsked)
         if before == .refuse {
             noteRefusedAction()
@@ -589,6 +592,14 @@ private extension RootView {
         default:
             guard PiholeActionRoute.callsTheAPI(action) else {
                 pending = nil
+                return
+            }
+            guard refreshIdentity() == identity, currentAccess.phase == .ready else {
+                pending = nil
+                actionNotice = ActionNotice(
+                    title: "Check the ad blocker first.",
+                    detail: "Refresh the connection and review the change again.", failed: true
+                )
                 return
             }
             if action == .updateBlockLists, isAwayLive {
@@ -619,25 +630,6 @@ private extension RootView {
         let step = ActionPolicy.confirmStep(action, mode: mode, faceID: faceID)
         if step == .refuse { noteRefusedAction() }
         return step != .allow
-    }
-
-    /// Production calls Pi-hole and shows that answer. It does not edit the fixture desk.
-    private func performLive(_ action: HouseholdAction) async {
-        guard let client = await preparedClient() else {
-            actionNotice = ActionNotice(problem: .needsPassword)
-            pending = nil
-            return
-        }
-        do {
-            let receipt = try await PiholeActions.perform(action, client: client, now: Date())
-            desk = desk.adopting(receipt)
-            actionNotice = ActionNotice(receipt: receipt)
-        } catch let problem as PiholeProblem {
-            actionNotice = ActionNotice(problem: problem)
-        } catch {
-            actionNotice = ActionNotice(problem: .offline)
-        }
-        pending = nil
     }
 
     func saveStatusPage(address: String, slug: String) {
