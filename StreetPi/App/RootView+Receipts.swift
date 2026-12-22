@@ -4,11 +4,15 @@ import StreetPiCore
 extension RootView {
     func performLive(_ action: HouseholdAction) async {
         let identity = refreshIdentity()
-        defer { pending = nil }
         guard let client = await preparedClient(), identity == refreshIdentity(), pending == action else {
+            pending = nil
             actionNotice = ActionNotice(problem: .needsSignIn)
             return
         }
+        pending = nil
+        actionNotice = ActionNotice(
+            title: "Checking the change…", detail: "Waiting for Pi-hole to confirm.", failed: false, pending: true
+        )
         do {
             let receipt = try await PiholeActions.perform(action, client: client)
             guard identity == refreshIdentity() else {
@@ -28,12 +32,13 @@ extension RootView {
         receiptRevision += 1
         desk = desk.adopting(receipt)
         actionNotice = ActionNotice(receipt: receipt)
-        guard let blocking = receipt.blocking, let snapshot = screen.snapshot, let dns = snapshot.dns else { return }
+        guard let blocking = receipt.blocking, let snapshot = screen.snapshot,
+              let total = snapshot.dns?.queriesToday, let blocked = snapshot.dns?.blockedToday else { return }
         desk.spokenLine = AdBlockerVoice.line(
-            blocked: dns.blockedToday, total: dns.queriesToday, blockingEnabled: blocking.enabled
+            blocked: blocked, total: total, blockingEnabled: blocking.enabled
         )
         let load = PiholeDeskLoad(
-            desk: desk, total: dns.queriesToday, blocked: dns.blockedToday, blockingEnabled: blocking.enabled
+            desk: desk, total: total, blocked: blocked, blockingEnabled: blocking.enabled
         )
         apply(AdBlockerHome.ready(load, now: snapshot.capturedAt))
     }

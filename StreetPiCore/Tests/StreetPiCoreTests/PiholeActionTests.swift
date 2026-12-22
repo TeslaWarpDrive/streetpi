@@ -86,11 +86,29 @@ final class PiholeActionTests: XCTestCase {
         let client = makeClient(transport)
         let receipt = try await send(.pauseAdBlocking(.fiveMinutes), client: client)
         let desk = DNSDesk.houseFixture.adopting(receipt)
+        XCTAssertTrue(receipt.pending, "The requested duration did not take effect.")
         XCTAssertEqual(desk.blocking.pause, .thirtySeconds)
         XCTAssertNotEqual(desk.blocking.pause, .fiveMinutes)
         let asked = DNSDesk.houseFixture.applying(.pauseAdBlocking(.fiveMinutes))
         XCTAssertEqual(asked.blocking.pause, .fiveMinutes)
         XCTAssertNotEqual(desk, asked)
+    }
+
+    func testFractionalTimerReflectsElapsedTimeAndResumeMustReadEnabled() async throws {
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a"}}"#),
+            .json(200, #"{"blocking":"disabled","timer":30}"#),
+            .json(200, #"{"blocking":"disabled","timer":29.6}"#),
+            .json(200, #"{"blocking":"enabled"}"#),
+            .json(200, #"{"blocking":"disabled","timer":24}"#),
+        ])
+        let client = makeClient(transport)
+        let pause = try await send(.pauseAdBlocking(.thirtySeconds), client: client)
+        XCTAssertFalse(pause.pending)
+        XCTAssertEqual(pause.blocking?.pauseEndsAt, Date.streetFixtureNow.addingTimeInterval(29))
+        let resume = try await send(.resumeAdBlocking, client: client)
+        XCTAssertTrue(resume.pending)
+        XCTAssertEqual(resume.blocking?.enabled, false)
     }
 
     func testReadbackNeverConfirmsMissingDisabledOrDifferentRules() async throws {
@@ -118,6 +136,8 @@ final class PiholeActionTests: XCTestCase {
             ScriptedPiholeTransport.Step.json(200, #"{"blocking":"enabled"}"#),
             .json(200, #"{"blocking":"disabled","timer":null}"#),
             .json(200, #"{"blocking":"disabled","timer":3600}"#),
+            .json(200, #"{"blocking":"disabled","timer":true}"#),
+            .json(200, #"{"blocking":"disabled","timer":1e90}"#),
             .fail(.offline),
         ] {
             let transport = ScriptedPiholeTransport(steps: [

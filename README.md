@@ -2,9 +2,15 @@
 
 Raspberry Pi Stats is a native iPhone and iPad app for the Street house. Under the icon the name is Pi Stats, because the full name truncates. One app, one experience. It says what the house is doing in plain English. The GitHub repository stays `streetpi`. The code modules stay `StreetPi` and `StreetPiCore`.
 
-The numbers are live. On the home Wi-Fi the app talks straight to the Pi. Away from home it reads the Pi's latest report from a small mailbox, see [Away mode](#away-mode). Tests, previews, and snapshots stay on fake fixtures and never open a socket. See `RELEASE-NOTES.md` for what each sideload changed.
+On home Wi-Fi the app talks straight to the Pi. Away from home it tries the live gateway, then the view-only [mailbox](#away-mode). Tests, previews, and snapshots use fixtures and never open a socket. See `RELEASE-NOTES.md` for what each sideload changed.
 
-Ad blocker & DNS opens the filter. Today shows blocking and a 24-hour chart of lookups. The only writes are a timed pause, blocking one domain, and allowing one domain. Each one asks in plain English first. Clients, groups, lists, local names, and upkeep are read-only. The text log file can be off; lookups are still kept. The app password stays in the Keychain, and the ad blocker's certificate is pinned.
+## Manage Pi services
+
+Open **House > Manage Pi services**. The attention filter shows services with a failed, missing, or old check. **Read Kuma** fetches the latest results. It does not start a new monitor run.
+
+- **Streaming.** Compare local, public, and container checks for AIOStreams, MediaFlow Proxy, and AIOMetadata. At home, **Test page** checks the HTTPS address from this device without credentials or redirects. A response does not prove playback works. Open the dashboard in Safari inside Pi Stats for the service's own controls. Pi Stats does not pass its credentials to Safari.
+- **Pi-hole.** Pause or resume blocking, or enter a domain to inspect its rules and last lookup. Review a new exact allow or deny rule before sending it. **Upkeep** updates the block lists. Each change requires confirmation and Face ID. A separate read checks the switch and timer, the enabled rule, or a newer list update time. If the app cannot verify the change, refresh before retrying. Try the site and check the query log to see what happened to the next lookup.
+- **Other services.** Open Netdata charts and container readings, inspect the backup check-in, or check DNS, smart home, and RustDesk monitors. The family sites have separate page checks. The app does not restart containers, run a backup, or send Home Assistant credentials over HTTP.
 
 Pi health is look-only. It shows the processor, temperature, memory, disk, and uptime, plus a day chart. Services and containers are readings. Alerts stay in the app and never name a person. The phone does not keep an SSH key.
 
@@ -20,11 +26,11 @@ The Access token stays in the iOS Keychain. It is not in this repository. If it 
 
 Keep the decrypted IPA private.
 
-The gate does not rate limit. One free Cloudflare rule does, described in `gateway/README.md`. Nothing in this repo changes the Pi, the router, DNS, or the tunnel. The gate allows the app's write paths. This build still shows pause, block, and allow as only at home until the phone calls the tunnel.
+The gate does not rate limit. One free Cloudflare rule does, described in `gateway/README.md`. The gate allows the Pi-hole actions and their verification reads. The app refuses changes when offline or reading the mailbox.
 
 The Pi can still push a read-only report to a free Cloudflare Worker, the mailbox: live numbers every 10 seconds and a day of history every 5 minutes. Nothing on the Pi listens for that report, and no router port changes. See `mailbox/README.md`. The tunnel forwards the allowed API calls, including lookup logs and client lists, to the phone. The mailbox does not.
 
-The app looks for the Pi first, for about 1.5 seconds. If the Pi doesn't answer it reads the mailbox instead. It looks again when the app comes to the front, when the network changes, and on pull-to-refresh. It never reads the Wi-Fi name and does nothing in the background.
+The app checks the connection again when it comes to the front, when the network changes, and on pull-to-refresh. It never reads the Wi-Fi name.
 
 Away through the mailbox is view-only. A badge shows how old the numbers are: "Away · updated 12s ago", a stale look after a minute, and "Pi hasn't reported in 3 min" after three. Pausing, the allow and deny lists, the logs, top domains and devices, and the device list show "Only at home".
 

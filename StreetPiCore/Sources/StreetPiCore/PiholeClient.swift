@@ -84,15 +84,6 @@ public actor PiholeClient {
     }
 
     func hasEnabledExactRule(_ name: String, denied: Bool) async throws -> Bool {
-        struct RuleList: Decodable {
-            struct Rule: Decodable {
-                let domain: String
-                let enabled: Bool
-                let kind: String?
-                let type: String?
-            }
-            let domains: [Rule]
-        }
         let type = denied ? "deny" : "allow"
         let data = try await get("/api/domains/\(type)/exact")
         let rules = try JSONDecoder().decode(RuleList.self, from: data)
@@ -407,6 +398,16 @@ public actor PiholeClient {
             throw PiholeProblem.notUnderstood
         }
     }
+}
+
+private struct RuleList: Decodable {
+    struct Rule: Decodable {
+        let domain: String
+        let enabled: Bool
+        let kind: String?
+        let type: String?
+    }
+    let domains: [Rule]
 }
 
 private struct SID: Sendable {

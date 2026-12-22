@@ -30,19 +30,18 @@ final class DesignSnapshotTests: XCTestCase {
         assertHomeDetail(.devices, name: "home-devices-error", board: .notSetUp(), problem: .offline)
     }
 
-    private func assertHomeDetail(
-        _ destination: HomeDestination,
-        name: String,
-        board: HouseStatusBoard,
+    func assertHomeDetail(
+        _ destination: HomeDestination, name: String, board: HouseStatusBoard,
         desk: DNSDesk = .houseFixture,
-        problem: PiholeProblem? = nil
+        problem: PiholeProblem? = nil,
+        away: AwayStatus? = nil
     ) {
         for size in SnapshotScale.allCases {
             for device in SnapshotDevice.allCases {
                 let view = AppShell(
                     section: .home, screen: .ready(house), now: now,
                     onSection: { _ in }, desk: desk, dnsProblem: problem,
-                    statusBoard: board, initialHomePath: [destination]
+                    statusBoard: board, awayStatus: away, initialHomePath: [destination]
                 )
                 .preferredColorScheme(.dark)
                 .environment(\.colorScheme, .dark)

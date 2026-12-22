@@ -4,6 +4,15 @@ import XCTest
 final class ServiceReportTests: XCTestCase {
     private let now = Date.streetFixtureNow
 
+    func testOnlyConfirmedQueriesCountAsAllowedInDomainReview() {
+        XCTAssertEqual(QueryOutcomeMap.outcome(status: "UNKNOWN"), .unknown)
+        XCTAssertEqual(QueryOutcomeMap.outcome(status: "RETRIED_DNSSEC"), .unknown)
+        XCTAssertEqual(QueryOutcomeMap.outcome(status: "REGEX_CNAME"), .blocked)
+        XCTAssertEqual(QueryOutcomeMap.outcome(status: "EXTERNAL_BLOCKED_EDE15"), .blocked)
+        XCTAssertEqual(QueryOutcomeMap.outcome(status: "CACHE"), .allowed)
+        XCTAssertEqual(QueryOutcomeMap.outcome(status: "FORWARDED"), .allowed)
+    }
+
     func testInventoryCoversHouseChecksWithoutClaimingTheInternetPing() {
         let board = StatusPageFixture.previewBoard()
         let services = PiService.Section.allCases.flatMap(\.services)
@@ -65,6 +74,20 @@ final class ServiceReportTests: XCTestCase {
         let later = ServiceReport(.proxy, board: board, now: now.addingTimeInterval(400))
         XCTAssertEqual(later.checks.first?.word, "Old reading")
         XCTAssertTrue(later.streamingAdvice?.contains("need recent") == true)
+    }
+
+    func testWeeklyBackupCanBecomeOverdueWhileTheBoardIsRetained() throws {
+        let document = StatusPageFixture.previewDocument()
+        let monitors = document.sections.flatMap(\.monitors)
+        let monitor = try XCTUnwrap(monitors.first { $0.name == StatusPageCopy.backupMonitor })
+        var history = StatusPageFixture.previewHistory()
+        let run = StatusBeat(status: 1, time: now)
+        history.latest[monitor.id] = run
+        history.successes[monitor.id] = run
+        let board = HouseStatusBoard.make(document: document, history: history, now: now)
+        let deadline = now.addingTimeInterval(StatusPageCopy.backupLimit)
+        XCTAssertEqual(ServiceReport(.backup, board: board, now: deadline.addingTimeInterval(-1)).summary, "1 of 1 up")
+        XCTAssertEqual(ServiceReport(.backup, board: board, now: deadline).summary, "1 down")
     }
 
     func testMailboxDoesNotClaimIndependentStreamingChecksOrDeviceTimes() throws {

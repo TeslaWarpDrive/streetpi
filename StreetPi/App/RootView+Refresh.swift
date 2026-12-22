@@ -2,6 +2,32 @@ import Foundation
 import StreetPiCore
 
 extension RootView {
+    func readServiceChecks() async -> ServiceReadings.Result {
+        guard !LiveGate.usesFixtures, LiveReaderGate.opensSockets, mode == .home || isAwayLive else {
+            return .interrupted
+        }
+        let identity = refreshIdentity()
+        let previous = statusBoard?.history?.latest ?? [:]
+        do {
+            let load = try await readStatusPage()
+            guard identity == refreshIdentity(), !Task.isCancelled else { return .interrupted }
+            presentStatus(load.board)
+            if load.board.isMissing { return .missing }
+            let newer = load.board.history?.latest.contains { key, beat in
+                beat.time > (previous[key]?.time ?? .distantPast)
+            } ?? false
+            return newer ? .changed : .unchanged
+        } catch {
+            return .failed
+        }
+    }
+
+    func presentStatus(_ board: HouseStatusBoard) {
+        guard !Task.isCancelled, mode == .home || isAwayLive else { return }
+        if let current = statusBoard?.readAt, let next = board.readAt, current > next { return }
+        statusBoard = board
+    }
+
     /// One pass of the tiles that otherwise wait on their own loops.
     /// Those loops keep their own wait, and a miss here does not look for a new road.
     /// A result that finishes after the road or the saved settings change is dropped.
@@ -20,11 +46,7 @@ extension RootView {
             ),
             monitors: ManualRefresh.Tile(
                 load: { try? await readStatusPage() },
-                publish: { load in
-                    if mode.paintsHouse(readSucceeded: true) {
-                        statusBoard = load.board
-                    }
-                }
+                publish: { presentStatus($0.board) }
             )
         )
     }

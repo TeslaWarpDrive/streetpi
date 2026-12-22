@@ -613,7 +613,7 @@ final class TabClearanceTests: ClearanceCase {
         let reading = StatusPageFixture.previewSnapshot(now: now)
         let cards = [
             "home-blocker-card", "home-pi-card", "home-monitor-card", "home-backup-card",
-            "home-running-card", "home-devices-card",
+            "home-running-card", "home-devices-card", "house-services",
         ]
         for phone in ClearancePhone.allCases {
             for scale in SnapshotScale.allCases {

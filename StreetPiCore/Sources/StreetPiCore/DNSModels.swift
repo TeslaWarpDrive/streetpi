@@ -54,11 +54,13 @@ public struct DNSQuery: Sendable, Equatable, Identifiable, Codable {
     public enum Outcome: String, Sendable, Equatable, Codable {
         case allowed
         case blocked
+        case unknown
 
         public var word: String {
             switch self {
             case .allowed: "Allowed"
             case .blocked: "Blocked"
+            case .unknown: "Not confirmed"
             }
         }
     }
@@ -159,10 +161,14 @@ public enum DNSCopy {
 
 public enum QueryOutcomeMap {
     public static func outcome(status: String) -> DNSQuery.Outcome {
-        let upper = status.uppercased()
-        if upper.contains("GRAVITY") || upper.contains("DENY") {
-            return .blocked
+        switch status.uppercased() {
+        case "GRAVITY", "GRAVITY_CNAME", "DENYLIST", "DENYLIST_CNAME", "REGEX", "REGEX_CNAME",
+             "EXTERNAL_BLOCKED_IP", "EXTERNAL_BLOCKED_NULL", "EXTERNAL_BLOCKED_NXRA", "EXTERNAL_BLOCKED_EDE15":
+            .blocked
+        case "FORWARDED", "CACHE", "CACHE_STALE":
+            .allowed
+        default:
+            .unknown
         }
-        return .allowed
     }
 }

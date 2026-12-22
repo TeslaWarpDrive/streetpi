@@ -14,6 +14,7 @@ struct HouseHome: View {
     var onPauseBlocker: () -> Void
     var onOpenDevices: () -> Void
     var onOpenMonitors: () -> Void = {}
+    var actionNotice: ActionNotice?
 
     @Environment(\.afterglowPalette) private var palette
     @State private var showMeaning = false
@@ -35,6 +36,9 @@ struct HouseHome: View {
     private var column: some View {
         VStack(alignment: .leading, spacing: gap) {
             HouseTitleBar(alertCount: alertCount, onAlerts: onAlerts, onSettings: onSettings)
+            if let actionNotice {
+                ActionNoticeBanner(notice: actionNotice, theme: .house)
+            }
             StatusPill(
                 title: board.headline,
                 accentWord: HeadlineAccent.word(in: board.headline),
@@ -57,6 +61,24 @@ struct HouseHome: View {
                 .reportsLayout("home-pi-card")
             }
             SquareRow(squares: board.squares, onOpen: onOpen)
+            NavigationLink(value: HomeDestination.services) {
+                HStack {
+                    Label("Manage Pi services", systemImage: "square.grid.2x2")
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: AfterglowShape.tight)
+                    Image(systemName: "chevron.forward")
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(palette.accent)
+                .padding(.horizontal, AfterglowShape.panelPadding)
+                .padding(.vertical, AfterglowShape.tight)
+                .frame(minHeight: 44)
+                .background(palette.panelRaised, in: .rect(cornerRadius: AfterglowShape.tile))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("house-services")
+            .reportsLayout("house-services")
             BoardColumns(wide: wide) {
                 MonitorBoardCard(tile: board.monitors, onOpen: onOpenMonitors)
                     .reportsLayout("home-monitor-card")

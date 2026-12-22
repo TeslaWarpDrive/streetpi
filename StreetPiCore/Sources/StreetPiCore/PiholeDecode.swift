@@ -31,12 +31,16 @@ public enum PiholeDecode {
         if enabled {
             return DNSBlocking(enabled: true)
         }
-        let timer = int(root["timer"])
+        struct TimerReading: Decodable {
+            let timer: Double?
+        }
+        let seconds = try? JSONDecoder().decode(TimerReading.self, from: data).timer
+        let timer = seconds.flatMap { Int(exactly: $0.rounded(.down)) }
         let pause = timer.flatMap { PauseLength(seconds: $0) }
         return DNSBlocking(
             enabled: false,
             pause: pause,
-            pauseEndsAt: timer.flatMap { $0 > 0 ? now.addingTimeInterval(TimeInterval($0)) : nil }
+            pauseEndsAt: pause.map { now.addingTimeInterval(TimeInterval($0.seconds)) }
         )
     }
 

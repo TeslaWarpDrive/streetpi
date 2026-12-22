@@ -140,7 +140,9 @@ struct RootView: View {
             },
             onDNSPage: { dnsPage = $0 },
             onMachinePage: { machinePage = $0 },
-            onPending: { pending = $0 },
+            onPending: { action in
+                if !sending || action == nil { pending = action }
+            },
             onConfirm: { action in
                 Task { await confirm(action) }
             },
@@ -148,6 +150,7 @@ struct RootView: View {
             onSetupSave: saveSetup,
             onSetupCancel: { showsSetup = false },
             onRefresh: refreshNow,
+            onReadKuma: readServiceChecks,
             piHost: $piHost,
             hostNote: hostNote,
             onCommitHost: commitPiHost,
@@ -166,6 +169,11 @@ struct RootView: View {
             gatewayForm: gatewayForm
         )
         .modifier(AwayKeyNotice(rejected: awayKeyRejected, section: section, hasAwayCard: awayStatus != nil))
+        .task(id: actionNotice) {
+            guard let notice = actionNotice, !notice.failed, !notice.pending else { return }
+            try? await Task.sleep(for: .seconds(15))
+            if !Task.isCancelled, notice == actionNotice { actionNotice = nil }
+        }
         .launchOverlay(isPresented: $showLaunch)
         .preferredColorScheme(.dark)
         .environment(\.secretStore, KeychainSecretStore())
@@ -513,9 +521,7 @@ private extension RootView {
         while !Task.isCancelled {
             do {
                 let load = try await readStatusPage()
-                if mode.paintsHouse(readSucceeded: true) {
-                    statusBoard = load.board
-                }
+                presentStatus(load.board)
                 failures = 0
             } catch is CancellationError {
                 return
@@ -594,7 +600,7 @@ private extension RootView {
                 pending = nil
                 return
             }
-            guard refreshIdentity() == identity, currentAccess.phase == .ready else {
+            guard refreshIdentity() == identity, passwordSaved, displayedDNSProblem == nil else {
                 pending = nil
                 actionNotice = ActionNotice(
                     title: "Check the ad blocker first.",
@@ -648,6 +654,7 @@ private extension RootView {
             return
         }
         StatusPageSlugStore.save(slug)
+        statusBoard = nil
         liveClient.apply(store)
         statusAddress = store.uptimeKumaText()
         statusSlug = StatusPageSlugStore.current()

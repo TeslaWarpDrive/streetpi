@@ -7,8 +7,10 @@ import XCTest
 @MainActor
 final class HomeNavigationTests: XCTestCase {
     func testEveryHomePushPopsBackToHouseWithoutSwitchingTabs() throws {
-        let destinations = HouseGroup.allCases.map { HomeDestination.room($0) }
-            + MachinePage.allCases.map { .machine($0) } + [.devices, .settings]
+        var destinations = HouseGroup.allCases.map { HomeDestination.room($0) }
+        destinations += MachinePage.allCases.map { .machine($0) }
+        destinations += [.devices, .settings, .services]
+        destinations += PiService.allCases.map { .service($0) }
         for destination in destinations {
             var selections: [AppSection] = []
             let shell = AppShell(

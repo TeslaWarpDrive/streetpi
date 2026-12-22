@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 /// URLSession trust check for one host. The pin can be replaced while the app is open.
-final class CertificatePinner: NSObject, URLSessionDelegate, @unchecked Sendable {
+final class CertificatePinner: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     static let defaultSPKISha256 = LiveHouse.spkiSHA256
     static let defaultHost = LiveHouse.host
     static let changedCertificatePrompt = "Only trust this at home."
@@ -45,6 +45,17 @@ final class CertificatePinner: NSObject, URLSessionDelegate, @unchecked Sendable
             return false
         }
         return Self.pinsMatch(presented, current.pin)
+    }
+
+    // A redirect must never take a Pi-hole session header or a confirmed POST to another origin.
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 
     func urlSession(

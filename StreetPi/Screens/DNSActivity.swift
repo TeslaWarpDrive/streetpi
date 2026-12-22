@@ -97,7 +97,7 @@ struct DNSLogScreen: View {
         VStack(alignment: .leading, spacing: Rhythm.line) {
             domainName(query.domain)
                 .accessibilityLabel(query.domain)
-            StatusChip(title: query.outcome.word, tone: query.outcome == .blocked ? .problem : .calm)
+            StatusChip(title: query.outcome.word, tone: query.outcome == .allowed ? .calm : .problem)
             Text("\(query.client) · \(AgePhrase.english(from: query.at, to: now))")
                 .font(.subheadline)
                 .foregroundStyle(theme.secondary)

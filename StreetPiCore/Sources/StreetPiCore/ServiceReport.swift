@@ -46,9 +46,10 @@ public struct ServiceCheck: Identifiable, Equatable, Sendable {
             return age < -120 || (age > 300 && reading?.kind != .backup)
         } ?? false
         stale = expired
+        let overdue = lastSuccess.map { now.timeIntervalSince($0) >= StatusPageCopy.backupLimit } ?? false
         if expired {
             state = .unknown
-        } else if reading?.kind == .backup, latest?.status == 0 {
+        } else if reading?.kind == .backup, latest?.status == 0 || overdue {
             state = .notResponding
         } else {
             state = reading?.state ?? .unknown

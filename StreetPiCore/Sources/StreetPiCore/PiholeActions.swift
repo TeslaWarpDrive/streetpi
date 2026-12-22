@@ -18,15 +18,15 @@ public enum PiholeActions {
         _ action: HouseholdAction,
         client: PiholeClient
     ) async throws -> ActionReceipt {
-        guard PiholeActionRoute.callsTheAPI(action) else { throw PiholeProblem.notUnderstood }
+        let started = ContinuousClock.now
         do {
             switch action {
             case .pauseAdBlocking(let length):
                 _ = try await client.pause(seconds: length.seconds)
-                return await blockingReceipt(client, requested: length)
+                return await blockingReceipt(client, requested: length, started: started)
             case .resumeAdBlocking:
                 _ = try await client.resume()
-                return await blockingReceipt(client, requested: nil)
+                return await blockingReceipt(client, requested: nil, started: started)
             case .blockDomain(let raw):
                 _ = try await client.block(domain: raw)
                 return await domainReceipt(raw, denied: true, client: client)
@@ -47,14 +47,17 @@ public enum PiholeActions {
                     listsUpdatedAt: Date(timeIntervalSince1970: after.lastUpdate)
                 )
             case .refresh, .signOutOfAdBlocker:
-                throw PiholeProblem.notUnderstood
+                break
             }
         } catch PiholeProblem.offline, PiholeProblem.notUnderstood {
             return unconfirmed
         }
+        throw PiholeProblem.notUnderstood
     }
 
-    private static func blockingReceipt(_ client: PiholeClient, requested: PauseLength?) async -> ActionReceipt {
+    private static func blockingReceipt(
+        _ client: PiholeClient, requested: PauseLength?, started: ContinuousClock.Instant
+    ) async -> ActionReceipt {
         guard let blocking = try? await client.blocking() else { return unconfirmed }
         if requested == nil, blocking.enabled {
             return ActionReceipt(
@@ -63,7 +66,10 @@ public enum PiholeActions {
                 blocking: blocking
             )
         }
-        if let requested, let pause = blocking.pause, pause.seconds <= requested.seconds {
+        // Allow for time spent in flight and Pi-hole rounding fractional seconds down.
+        let elapsed = Int(started.duration(to: .now).components.seconds)
+        if let requested, let pause = blocking.pause,
+           (requested.seconds - elapsed - 1...requested.seconds).contains(pause.seconds) {
             return ActionReceipt(
                 title: "Ad blocking is paused.",
                 detail: "The Pi showed \(pause.title) left when checked.",
