@@ -41,6 +41,8 @@ public struct HouseStatusBoard: Sendable, Equatable {
     public var tiles: [HouseStatusTile]
     public var services: [ServiceHealth]
     public var isMissing: Bool
+    public private(set) var readAt: Date?
+    public private(set) var history: StatusHistory?
 
     public init(tiles: [HouseStatusTile], services: [ServiceHealth], isMissing: Bool) {
         self.tiles = tiles
@@ -117,7 +119,10 @@ public struct HouseStatusBoard: Sendable, Equatable {
             AddressTile.make(sections: document.sections, history: history, services: services),
             StatusBackupTile.make(sections: document.sections, history: history, services: services, now: now),
         ]
-        return HouseStatusBoard(tiles: tiles, services: services, isMissing: false)
+        var board = HouseStatusBoard(tiles: tiles, services: services, isMissing: false)
+        board.readAt = now
+        board.history = history
+        return board
     }
 
     /// One line for the aura. The tiles carry the section sentences, so a ready page does not use the porch.
