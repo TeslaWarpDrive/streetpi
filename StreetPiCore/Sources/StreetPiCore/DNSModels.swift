@@ -171,7 +171,7 @@ public enum DNSCopy {
     public static let emptyChartDetail = "The last day will show here once a device looks something up."
     public static let localNamesNote = "These names stay on the Pi. This phone can read them."
     public static let localNamesHomeNote = """
-    At home this phone can add or remove a local name. \
+    This phone can add or remove a local name. \
     The change is saved on the Pi. Name lookup may keep the old answer until the Pi reloads DNS. \
     This phone does not reload DNS.
     """

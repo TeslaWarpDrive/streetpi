@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which exact Pi-hole writes are honest for one name, given the last domain read.
-/// POST can add a missing exact rule. At home, remove, disable, and re-enable use the item path.
+/// POST can add a missing exact rule. Remove, disable, and re-enable use the item path.
 public struct DomainRuleOffer: Sendable, Equatable {
     public var name: String
     public var canBlock: Bool

@@ -613,8 +613,8 @@ private extension RootView {
                 )
                 return
             }
-            if action == .updateBlockLists, isAwayLive {
-                await startAwayGravity()
+            if action.runsGravity, isAwayLive {
+                await startAwayGravity(action)
             } else {
                 await performLive(action)
             }

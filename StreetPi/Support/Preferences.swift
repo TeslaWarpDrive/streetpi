@@ -84,7 +84,7 @@ extension EnvironmentValues {
         set { self[StreetReachableKey.self] = newValue }
     }
 
-    /// True only on the home network. Away gateway, mailbox, and offline hide these writes.
+    /// Show Pi-hole controls on either live connection.
     var streetPiHomeWrites: Bool {
         get { self[StreetHomeWritesKey.self] }
         set { self[StreetHomeWritesKey.self] = newValue }

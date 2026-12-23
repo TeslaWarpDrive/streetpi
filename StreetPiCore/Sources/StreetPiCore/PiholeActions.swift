@@ -17,7 +17,8 @@ public enum PiholeActionRoute {
 public enum PiholeActions {
     public static func perform(
         _ action: HouseholdAction,
-        client: PiholeClient
+        client: PiholeClient,
+        awayGravity: AwayGravityFlow? = nil
     ) async throws -> ActionReceipt {
         let started = ContinuousClock.now
         do {
@@ -36,20 +37,9 @@ public enum PiholeActions {
                 return await domainReceipt(raw, denied: false, client: client)
             case .homeWrite(let write):
                 if write.draftRefusal != nil { throw PiholeProblem.invalidDraft }
-                return try await PiholeHomeActions.perform(write, client: client)
+                return try await PiholeHomeActions.perform(write, client: client, awayGravity: awayGravity)
             case .updateBlockLists:
-                let before = try await client.gravityMark()
-                try Task.checkCancellation()
-                _ = try await client.updateGravity()
-                guard let after = try? await client.gravityMark(), after.lastUpdate > before.lastUpdate else {
-                    return unconfirmed
-                }
-                let count = after.domains.flatMap { $0 >= 0 ? " Pi-hole reports \($0) domains." : nil }
-                return ActionReceipt(
-                    title: "Block lists updated.",
-                    detail: "Checked the new update time on the Pi." + (count ?? ""),
-                    listsUpdatedAt: Date(timeIntervalSince1970: after.lastUpdate)
-                )
+                return try await updateLists(client: client, awayGravity: awayGravity)
             case .refresh, .signOutOfAdBlocker:
                 break
             }
@@ -57,6 +47,22 @@ public enum PiholeActions {
             return unconfirmed
         }
         throw PiholeProblem.notUnderstood
+    }
+
+    static func updateLists(client: PiholeClient, awayGravity: AwayGravityFlow?) async throws -> ActionReceipt {
+        if let awayGravity { return try await awayGravity.run() }
+        let before = try await client.gravityMark()
+        try Task.checkCancellation()
+        _ = try await client.updateGravity()
+        guard let after = try? await client.gravityMark(), after.lastUpdate > before.lastUpdate else {
+            return unconfirmed
+        }
+        let count = after.domains.flatMap { $0 >= 0 ? " Pi-hole reports \($0) domains." : nil }
+        return ActionReceipt(
+            title: "Block lists updated.",
+            detail: "Checked the new update time on the Pi." + (count ?? ""),
+            listsUpdatedAt: Date(timeIntervalSince1970: after.lastUpdate)
+        )
     }
 
     private static func blockingReceipt(

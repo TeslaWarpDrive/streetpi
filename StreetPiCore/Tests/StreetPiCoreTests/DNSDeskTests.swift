@@ -51,7 +51,7 @@ final class DNSDeskTests: XCTestCase {
         XCTAssertFalse(blob.localizedCaseInsensitiveContains("brandy"))
     }
 
-    func testRoutesKeepReadsAndOnlyThreeWrites() {
+    func testRoutesKeepReadsAndLimitManagementWrites() {
         let paths = DNSAPI.routes.map(\.path)
         XCTAssertTrue(paths.contains("/api/auth"))
         XCTAssertTrue(paths.contains("/api/stats/summary"))
@@ -73,6 +73,7 @@ final class DNSDeskTests: XCTestCase {
                 "/api/domains/deny/exact",
                 "/api/domains/allow/exact",
                 "/api/action/gravity",
+                "/api/lists", "/api/groups", "/api/clients",
             ]
         )
         XCTAssertTrue(DNSAPI.routes.allSatisfy { $0.method != "PATCH" })
@@ -93,7 +94,10 @@ final class DNSDeskTests: XCTestCase {
             )
         )
         XCTAssertFalse(DNSAPI.recognizes(method: "PATCH", path: "/api/config"))
-        XCTAssertFalse(DNSAPI.routes.contains { $0.path == "/api/lists" && $0.method == "POST" })
+        XCTAssertFalse(DNSAPI.recognizes(method: "PUT", path: "/api/lists/a/b?type=block"))
+        XCTAssertFalse(DNSAPI.recognizes(method: "DELETE", path: "/api/groups/"))
+        XCTAssertFalse(DNSAPI.recognizes(method: "GET", path: "/api/domains/deny/other/x"))
+        XCTAssertFalse(DNSAPI.recognizes(method: "PUT", path: "/api/config/dns/queryLogging/true"))
         XCTAssertTrue(DNSAPI.recognizes(method: "DELETE", path: "/api/groups/Guests"))
         XCTAssertTrue(DNSAPI.recognizes(method: "PUT", path: "/api/clients/192.0.2.20"))
         XCTAssertTrue(

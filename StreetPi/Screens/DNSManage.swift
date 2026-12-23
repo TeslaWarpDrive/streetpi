@@ -90,7 +90,7 @@ struct DomainScreen: View {
 
     private var domainLine: String {
         if homeWrites {
-            return "Block or allow one name for the whole house. At home you can also turn a rule off or remove it."
+            return "Block or allow one name for the whole house. You can also turn a rule off or remove it."
         }
         return "Block or allow one name for the whole house. This phone cannot remove or turn off a rule."
     }
@@ -233,7 +233,7 @@ struct ListScreen: View {
 
     private var line: String {
         if canEdit {
-            return "Lists the filter uses. At home you can add, remove, or turn a block or allow list off."
+            return "Lists the filter uses. You can add, remove, or turn a block or allow list off."
         }
         return "Lists the filter uses. This phone does not add, remove, or turn them off."
     }

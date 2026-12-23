@@ -47,7 +47,7 @@ struct GroupManageScreen: View {
 
     private var line: String {
         if canEdit {
-            return "Devices that share a rule. At home you can add a group, turn it off, or remove it."
+            return "Devices that share a rule. You can add a group, turn it off, or remove it."
         }
         return "Devices that share a rule."
     }

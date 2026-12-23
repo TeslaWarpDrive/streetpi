@@ -191,7 +191,7 @@ struct AppShell: View {
             .tint(theme.accent)
             .environment(\.streetPiAway, isAway)
             .environment(\.streetPiReachable, canReachPi)
-            .environment(\.streetPiHomeWrites, canReachPi && !isAway && !awayLive)
+            .environment(\.streetPiHomeWrites, canReachPi && !isAway)
             .sheet(
                 isPresented: Binding(
                     get: { showAlerts && still == false },

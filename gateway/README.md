@@ -4,11 +4,13 @@ This is the small gate on the Pi for away mode. Pi Keeper reviews it and deploys
 
 At home the phone talks to the Pi on the house network (`192.168.1.78`): Pi-hole on `https` port 443, Netdata on port 19999, and Uptime Kuma on port 3001. Away from home the phone calls `https://pistats.thestreetfam.com`. That name is already published by the Cloudflare Tunnel `pi-grok-stats`. Cloudflare Access checks the service token. `cloudflared` is set to protect the hostname with Access, so it checks the Access JWT and then connects to `http://127.0.0.1:8447` with Host `pistats.thestreetfam.com`.
 
-The gate is stock `caddy:2` with no plugins. The site address is `http://:8447`, so that Host matches. `bind 127.0.0.1` keeps the socket on `127.0.0.1`. It allows only the method and path pairs in `allowlist.json`. Paths are exact and do not include the query string. Anything else is 404. A request with no `Cf-Access-Jwt-Assertion` header is 403. The gate checks that the header is present. It does not check the signature. The signature check is `cloudflared`'s job, which is why this socket stays on `127.0.0.1` and is not published on the LAN.
+The gate is stock `caddy:2` with no plugins. The site address is `http://:8447`, so that Host matches. `bind 127.0.0.1` keeps the socket on `127.0.0.1`. It allows only the method and path pairs in `allowlist.json`. A `path` row matches an exact path. A `prefix` row requires one nonempty item after the final slash. Encoded slashes in a list URL stay inside that item. The gate ignores the query when matching and forwards it unchanged, including `type=block`, `type=allow` and `restart=false`. Anything else is 404. A request with no `Cf-Access-Jwt-Assertion` header is 403. The gate checks that the header is present. It does not check the signature. The signature check is `cloudflared`'s job, which is why this socket stays on `127.0.0.1` and is not published on the LAN.
+
+The prepared files allow Pi-hole rule edits and item reads for exact and regex rules on both lists. They also allow changes to block and allow lists, groups, clients, local hosts and CNAME records. Pi Keeper still needs to deploy the updated gate before these changes work on the live away connection. Mailbox and offline stay view-only. The phone checks each change with a fresh read, waits for a newer gravity timestamp after list changes, and never reloads DNS.
 
 Pi-hole is proxied to `https://127.0.0.1:443` with SNI `pi.hole` and the Pi-hole CA in `/etc/caddy/pihole-ca.pem`. Verification stays on. Do not set `insecure_skip_verify`. Netdata paths under `/netdata` are forwarded to `127.0.0.1:19999` with that prefix removed. Kuma paths under `/kuma` are forwarded to `127.0.0.1:3001` with that prefix removed. `GET /healthz` is answered by the gate itself.
 
-Before the proxy, these headers are removed: `CF-Access-Client-Id`, `CF-Access-Client-Secret`, `Cf-Access-Jwt-Assertion`, and `Cookie`. The Pi-hole session header `X-FTL-SID` is left in place so Pi-hole can see the session. The body limit is 4KB. Gravity (`POST /api/action/gravity`) may wait 310 seconds for response headers. Every other proxy waits 30 seconds. `GET /api/queries` and `GET /api/logs/dnsmasq` are flushed immediately. Access logs and the runtime HTTP error log drop the query string and the request headers before the line is written. There is no rate limit in Caddy.
+Before the proxy, these headers are removed: `CF-Access-Client-Id`, `CF-Access-Client-Secret`, `Cf-Access-Jwt-Assertion`, and `Cookie`. The Pi-hole session header `X-FTL-SID` is left in place so Pi-hole can see the session. The body limit is 4KB. Gravity (`POST /api/action/gravity`) may wait 310 seconds for response headers. Every other proxy waits 30 seconds. `GET /api/queries` and `GET /api/logs/dnsmasq` are flushed immediately. Access logs and the runtime HTTP error log drop item values, the query string and the request headers before the line is written. There is no rate limit in Caddy.
 
 Netdata's `GET /netdata/api/v2/data` fallback is on the allowlist. Kuma stays on the slug `house` only. Track A will force `house` when the phone is away, so a different slug is not on this gate.
 
@@ -117,11 +119,11 @@ The health response should include `X-Content-Type-Options: nosniff` and `Cache-
 
 A cloudflared origin health check that calls `/healthz` without the JWT header gets 403. Access has already decided for requests that came through the tunnel. Prefer no separate origin health check, or send the header from the Pi only.
 
-`gateway/test.sh` is the dev check. It needs Docker, builds a throwaway CA in a temp directory, and never writes a key into the repo. It is not a Pi deploy.
+`gateway/test.sh --static` compares the allowlist and matchers with Python alone. Run `gateway/test.sh` for the full check. It needs Docker, builds a throwaway CA in a temp directory, and never writes a key into the repo. It is not a Pi deploy.
 
 ## Logs
 
-`docker logs` shows JSON. The access log and the runtime HTTP error log drop the query string and the request headers before a line is written. That includes `Cf-Access-Client-Id`, `Cf-Access-Client-Secret`, `Cf-Access-Jwt-Assertion`, and `X-FTL-SID` on a 502, a timeout, or a TLS failure. Do not turn on debug logging. Debug lines can put a URL back. The Docker log cap is 1m times 3 files.
+`docker logs` shows JSON. The access log and the runtime HTTP error log drop item values, the query string and the request headers before a line is written. That includes `Cf-Access-Client-Id`, `Cf-Access-Client-Secret`, `Cf-Access-Jwt-Assertion`, and `X-FTL-SID` on a 502, a timeout, or a TLS failure. Do not turn on debug logging. Debug lines can put a URL back. The Docker log cap is 1m times 3 files.
 
 ## Undo
 

@@ -76,7 +76,7 @@ final class DomainRuleOfferTests: XCTestCase {
         }
         XCTAssertTrue(PiService.kuma.missingControl.contains("cannot pause"))
         XCTAssertTrue(PiService.backup.missingControl.contains("cannot start"))
-        XCTAssertTrue(PiService.piHole.missingControl.contains("At home"))
+        XCTAssertTrue(PiService.piHole.missingControl.contains("live gateway"))
         XCTAssertTrue(PiService.assistant.missingControl.contains("HTTP"))
     }
 }

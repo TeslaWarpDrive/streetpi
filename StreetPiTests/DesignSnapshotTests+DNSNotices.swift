@@ -3,6 +3,18 @@ import StreetPiCore
 
 @MainActor
 extension DesignSnapshotTests {
+    func testAwayLiveManagement() {
+        for page in [DNSPage.domains, .lists, .groups, .clients, .localNames] {
+            assertMatrix(
+                section: .group(.adBlockerAndDNS),
+                screen: .ready(.healthyFixture),
+                testName: "dns-away-live-\(page.rawValue)",
+                dnsPage: page,
+                awayLive: true
+            )
+        }
+    }
+
     func testDNSDomainsSuccessNotice() {
         assertMatrix(
             section: .group(.adBlockerAndDNS),

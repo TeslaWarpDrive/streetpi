@@ -1,6 +1,6 @@
 import Foundation
 
-/// Pi-hole writes the home session can already reach. The away allowlist does not permit them.
+/// Pi-hole management actions shared by both live connections.
 public enum HomeWrite: Sendable, Equatable {
     case removeRule(named: String, denied: Bool, exact: Bool)
     case setRule(named: String, denied: Bool, exact: Bool, enabled: Bool)
@@ -89,8 +89,14 @@ extension HouseholdAction {
         return nil
     }
 
-    public var homeOnly: Bool {
-        if case .homeWrite = self { return true }
-        return false
+    public var runsGravity: Bool {
+        switch self {
+        case .updateBlockLists, .homeWrite(.addBlockList), .homeWrite(.removeBlockList),
+             .homeWrite(.setBlockList), .homeWrite(.addAllowList), .homeWrite(.removeAllowList),
+             .homeWrite(.setAllowList):
+            true
+        default:
+            false
+        }
     }
 }

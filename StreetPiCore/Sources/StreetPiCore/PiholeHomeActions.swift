@@ -2,12 +2,14 @@ import Foundation
 
 /// Sends one home write, then re-reads Pi-hole. Success needs the fresh read to match.
 enum PiholeHomeActions {
-    static func perform(_ write: HomeWrite, client: PiholeClient) async throws -> ActionReceipt {
+    static func perform(
+        _ write: HomeWrite, client: PiholeClient, awayGravity: AwayGravityFlow?
+    ) async throws -> ActionReceipt {
         switch write {
         case .removeRule, .setRule:
             return try await ruleWrite(write, client: client)
         case .addBlockList, .removeBlockList, .setBlockList, .addAllowList, .removeAllowList, .setAllowList:
-            return try await listWrite(write, client: client)
+            return try await listWrite(write, client: client, awayGravity: awayGravity)
         case .addGroup, .removeGroup, .setGroup:
             return try await groupWrite(write, client: client)
         case .addClient, .removeClient, .setClientComment:
@@ -28,26 +30,28 @@ enum PiholeHomeActions {
         }
     }
 
-    private static func listWrite(_ write: HomeWrite, client: PiholeClient) async throws -> ActionReceipt {
+    private static func listWrite(
+        _ write: HomeWrite, client: PiholeClient, awayGravity: AwayGravityFlow?
+    ) async throws -> ActionReceipt {
         switch write {
         case .addBlockList(let address):
             return try await changeList(
                 ListChange(address: address, kind: "block", present: true, enabled: true),
-                client: client
+                client: client, awayGravity: awayGravity
             ) {
                 PiholeHomeWrites.addBlockList(address: address)
             }
         case .removeBlockList(let address):
             return try await changeList(
                 ListChange(address: address, kind: "block", present: false, enabled: nil),
-                client: client
+                client: client, awayGravity: awayGravity
             ) {
                 PiholeHomeWrites.removeBlockList(address: address)
             }
         case .setBlockList(let address, let enabled):
             return try await changeList(
                 ListChange(address: address, kind: "block", present: true, enabled: enabled),
-                client: client
+                client: client, awayGravity: awayGravity
             ) {
                 let current = try await client.lists().first { $0.address == address && $0.kind == "block" }
                 return PiholeHomeWrites.setBlockList(
@@ -60,21 +64,21 @@ enum PiholeHomeActions {
         case .addAllowList(let address):
             return try await changeList(
                 ListChange(address: address, kind: "allow", present: true, enabled: true),
-                client: client
+                client: client, awayGravity: awayGravity
             ) {
                 PiholeHomeWrites.addAllowList(address: address)
             }
         case .removeAllowList(let address):
             return try await changeList(
                 ListChange(address: address, kind: "allow", present: false, enabled: nil),
-                client: client
+                client: client, awayGravity: awayGravity
             ) {
                 PiholeHomeWrites.removeAllowList(address: address)
             }
         case .setAllowList(let address, let enabled):
             return try await changeList(
                 ListChange(address: address, kind: "allow", present: true, enabled: enabled),
-                client: client
+                client: client, awayGravity: awayGravity
             ) {
                 let current = try await client.lists().first { $0.address == address && $0.kind == "allow" }
                 return PiholeHomeWrites.setAllowList(
@@ -215,6 +219,7 @@ enum PiholeHomeActions {
     private static func changeList(
         _ change: ListChange,
         client: PiholeClient,
+        awayGravity: AwayGravityFlow?,
         request: () async throws -> PiholeRequest?
     ) async throws -> ActionReceipt {
         guard let built = try await request() else { throw PiholeProblem.notUnderstood }
@@ -228,17 +233,14 @@ enum PiholeHomeActions {
         } else if match != nil {
             return PiholeActions.unconfirmed
         }
-        let before = try await client.gravityMark()
         try Task.checkCancellation()
-        _ = try await client.updateGravity()
-        guard let after = try? await client.gravityMark(), after.lastUpdate > before.lastUpdate else {
-            return PiholeActions.unconfirmed
-        }
+        let gravity = try await PiholeActions.updateLists(client: client, awayGravity: awayGravity)
+        guard let updatedAt = gravity.listsUpdatedAt else { return gravity }
         let title = change.kind == "allow" ? "Allow lists updated." : "Block lists updated."
         return ActionReceipt(
             title: title,
             detail: "Checked the list on the Pi, then the new update time.",
-            listsUpdatedAt: Date(timeIntervalSince1970: after.lastUpdate),
+            listsUpdatedAt: updatedAt,
             reloadsDesk: true
         )
     }

@@ -114,6 +114,7 @@ final class AwayGatewayTests: XCTestCase {
     /// Every call the app can make, written the way the gateway sees it.
     private var appCalls: Set<String> {
         var calls = Set(DNSAPI.routes.map { "\($0.method) \($0.path)" })
+        calls.formUnion(DNSAPI.itemRoutes.map { "\($0.method) \($0.path)*" })
         calls.formUnion(NetdataAPI.routes.map { "\($0.method) /netdata\($0.path)" })
         calls.insert("\(StatusPageAPI.route.method) /kuma\(StatusPageAPI.route.path)")
         calls.insert("\(StatusPageAPI.heartbeatRoute.method) /kuma\(StatusPageAPI.heartbeatRoute.path)")
@@ -133,10 +134,14 @@ final class AwayGatewayTests: XCTestCase {
         }
         struct Entry: Decodable {
             var method: String
-            var path: String
+            var path: String?
+            var prefix: String?
         }
         let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
-        let allowed = Set(entries.map { "\($0.method) \($0.path)" })
+        let allowed = try Set(entries.map { entry in
+            let route = try XCTUnwrap(entry.path ?? entry.prefix.map { $0 + "*" })
+            return "\(entry.method) \(route)"
+        })
         XCTAssertEqual(appCalls.subtracting(allowed).sorted(), [], "The gateway refuses these.")
         XCTAssertEqual(allowed.subtracting(appCalls).sorted(), [], "The app never calls these.")
     }
@@ -163,6 +168,44 @@ final class AwayGravityTests: XCTestCase {
             onStep: { log.stepped($0) }
         )
         return (try await flow.run(), log)
+    }
+
+    func testGatewayNotFoundCannotVerifyRuleRemoval() async throws {
+        let missing = ScriptedPiholeTransport.Step.json(404, "Not found")
+        let removed = ScriptedPiholeTransport.Step.json(204, "")
+        let gone = ScriptedPiholeTransport.Step.json(200, #"{"domains":[]}"#)
+        let action = HouseholdAction.homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: true))
+        for (write, read) in [(missing, missing), (removed, missing), (removed, gone)] {
+            let script = ScriptedPiholeTransport(steps: [Self.signedIn, write, read])
+            let client = PiholeClient(transport: AwayPiholeTransport(base: script), password: { "fixture-password" })
+            let receipt = try await PiholeActions.perform(action, client: client)
+            if read.status == 404 {
+                XCTAssertEqual(receipt, PiholeActions.unconfirmed)
+            } else {
+                XCTAssertEqual(receipt.domainDetail, "Removed")
+            }
+        }
+    }
+
+    func testAwayListEditChecksTheListAndWaitsForANewerStampAfterACut() async throws {
+        let log = GravityLog()
+        let script = ScriptedPiholeTransport(steps: [
+            Self.signedIn, .json(204, ""), .json(200, #"{"lists":[]}"#),
+            summary(100, 5), .json(524, ""), summary(100, 5), summary(200, 7),
+        ])
+        let client = PiholeClient(transport: AwayPiholeTransport(base: script), password: { "fixture-password" })
+        let flow = AwayGravityFlow(
+            client: client, now: { log.now }, sleep: { log.slept($0) }, onStep: { log.stepped($0) }
+        )
+        let action = HouseholdAction.homeWrite(.removeAllowList(address: "https://fixture.test/open.txt"))
+        XCTAssertTrue(action.runsGravity)
+        let receipt = try await PiholeActions.perform(action, client: client, awayGravity: flow)
+        XCTAssertEqual(receipt.listsUpdatedAt, Date(timeIntervalSince1970: 200))
+        XCTAssertTrue(receipt.reloadsDesk)
+        XCTAssertEqual(script.sent.map(\.path), [
+            "/api/auth", "/api/lists/https%3A%2F%2Ffixture.test%2Fopen.txt?type=allow", "/api/lists",
+            "/api/stats/summary", "/api/action/gravity", "/api/stats/summary", "/api/stats/summary",
+        ])
     }
 
     func testA524MeansCheckBack() async throws {

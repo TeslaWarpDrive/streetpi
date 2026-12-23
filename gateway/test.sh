@@ -6,57 +6,6 @@ set -euo pipefail
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$root"
 
-if ! docker info >/dev/null 2>&1; then
-	if sudo -n docker info >/dev/null 2>&1; then
-		docker() { sudo docker "$@"; }
-	else
-		echo "docker is not available" >&2
-		exit 1
-	fi
-fi
-
-tmp=$(mktemp -d)
-chmod 700 "$tmp"
-container=pistats-gateway-test
-started=0
-
-redact() {
-	python3 -c '
-import sys
-text = sys.stdin.read()
-for token in (
-    "canary-not-a-secret",
-    "fake-jwt-not-a-secret",
-    "fake-access-client-id",
-    "fake-access-client-secret",
-    "fake-cookie-not-a-secret",
-    "fake-sid-not-a-secret",
-):
-    text = text.replace(token, "[redacted]")
-sys.stdout.write(text)
-'
-}
-
-cleanup() {
-	status=$?
-	if [[ "$status" -ne 0 && "$started" -eq 1 ]]; then
-		echo "---- caddy logs (redacted) ----" >&2
-		docker logs "$container" 2>&1 | redact >&2 || true
-	fi
-	docker rm -f "$container" >/dev/null 2>&1 || true
-	if [[ -f "$tmp/pids" ]]; then
-		while read -r pid; do
-			kill "$pid" >/dev/null 2>&1 || true
-		done <"$tmp/pids"
-	fi
-	rm -rf "$tmp"
-	exit "$status"
-}
-trap cleanup EXIT
-
-say() { printf '%s\n' "$*"; }
-die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
-
 python3 - <<'PY'
 import json, re, sys
 from pathlib import Path
@@ -64,35 +13,47 @@ text = Path("Caddyfile").read_text()
 allow = json.loads(Path("allowlist.json").read_text())
 if not isinstance(allow, list) or not allow:
     sys.exit("allowlist.json is not a list")
-seen = set()
+expected = {}
 for row in allow:
-    if set(row) != {"method", "path", "upstream"}:
+    kind = "prefix" if "prefix" in row else "path"
+    if set(row) != {"method", kind, "upstream"}:
         sys.exit(f"bad allowlist row: {row}")
     if row["upstream"] not in {"pihole", "netdata", "kuma", "gateway"}:
         sys.exit(f"bad upstream: {row}")
-    if "?" in row["path"]:
-        sys.exit(f"query string in allowlist: {row['path']}")
-    key = (row["method"], row["path"])
-    if key in seen:
+    path = row[kind]
+    if not re.fullmatch(r"/[A-Za-z0-9_/-]+", path):
+        sys.exit(f"bad allowlist path: {path}")
+    if kind == "prefix":
+        if not path.endswith("/") or row["upstream"] != "pihole":
+            sys.exit(f"bad item prefix: {row}")
+        matcher = "vars_regexp {http.request.uri} ^" + path + "[^/?]+([?].*)?$"
+    else:
+        matcher = "path " + path
+    key = (row["method"], matcher)
+    if key in expected:
         sys.exit(f"duplicate allowlist row: {key}")
-    seen.add(key)
+    expected[key] = row
 
 found = {}
-for match in re.finditer(r"@([A-Za-z0-9_]+)\s*\{([^}]*)\}", text):
-    name, body = match.group(1), match.group(2)
-    method = re.search(r"(?m)^\s*method\s+([A-Z]+)\s*$", body)
-    path = re.search(r"(?m)^\s*path\s+(\S+)\s*$", body)
-    if method and path:
-        found[name] = (method.group(1), path.group(1))
-pairs = set(found.values())
-if pairs != seen:
-    missing = sorted(seen - pairs)
-    extra = sorted(pairs - seen)
+for match in re.finditer(r"(?ms)^\s*@(\w+) \{\n(.*?)^\s*\}", text):
+    name, body = match.groups()
+    rule = re.fullmatch(r"\s*method ([A-Z ]+)\n\s*(.+)\s*", body)
+    if not rule or name in found:
+        sys.exit(f"bad or duplicate matcher: {name}")
+    found[name] = [(method, rule[2]) for method in rule[1].split()]
+by_pair = {pair: name for name, pairs in found.items() for pair in pairs}
+if len(by_pair) != sum(map(len, found.values())):
+    sys.exit("duplicate method and matcher")
+if by_pair.keys() != expected.keys():
+    missing = sorted(expected.keys() - by_pair.keys())
+    extra = sorted(by_pair.keys() - expected.keys())
     sys.exit(f"drift missing={missing} extra={extra}")
 
 handles = {}
 for match in re.finditer(r"handle\s+@([A-Za-z0-9_]+)\s*\{([^}]*)\}", text):
-    handles[match.group(1)] = match.group(2)
+    if match[1] in handles:
+        sys.exit(f"duplicate handle: {match[1]}")
+    handles[match[1]] = match[2]
 handles.pop("nojwt", None)
 if set(handles) != set(found):
     missing = sorted(set(found) - set(handles))
@@ -101,10 +62,9 @@ if set(handles) != set(found):
 
 stream = {("GET", "/api/queries"), ("GET", "/api/logs/dnsmasq")}
 gravity = {("POST", "/api/action/gravity")}
-by_pair = {pair: name for name, pair in found.items()}
-for row in allow:
-    pair = (row["method"], row["path"])
-    body = handles[by_pair[pair]]
+for key, row in expected.items():
+    pair = (row["method"], row.get("path", row.get("prefix")))
+    body = handles[by_pair[key]]
     upstream = row["upstream"]
     if pair in stream:
         expect = "import pihole_stream"
@@ -118,10 +78,8 @@ for row in allow:
         expect = "import kuma"
     else:
         expect = 'respond "ok" 200'
-    if expect not in body:
+    if body.strip() != expect:
         sys.exit(f"{pair} handle is missing {expect!r}")
-    if upstream == "pihole" and pair not in stream and pair not in gravity and "import pihole_" in body:
-        sys.exit(f"{pair} uses a special pihole snippet")
 
 if text.count("flush_interval -1") != 1:
     sys.exit("flush_interval -1 must appear once")
@@ -182,6 +140,61 @@ for needle in (
         sys.exit(f"compose.yaml missing {needle}")
 print(f"drift: {len(allow)} allowlist rows match {len(found)} matchers")
 PY
+
+if [[ "${1:-}" == "--static" ]]; then
+	exit 0
+fi
+
+if ! docker info >/dev/null 2>&1; then
+	if sudo -n docker info >/dev/null 2>&1; then
+		docker() { sudo docker "$@"; }
+	else
+		echo "docker is not available" >&2
+		exit 1
+	fi
+fi
+
+tmp=$(mktemp -d)
+chmod 700 "$tmp"
+container=pistats-gateway-test
+started=0
+
+redact() {
+	python3 -c '
+import sys
+text = sys.stdin.read()
+for token in (
+    "canary-not-a-secret",
+    "fake-jwt-not-a-secret",
+    "fake-access-client-id",
+    "fake-access-client-secret",
+    "fake-cookie-not-a-secret",
+    "fake-sid-not-a-secret",
+):
+    text = text.replace(token, "[redacted]")
+sys.stdout.write(text)
+'
+}
+
+cleanup() {
+	status=$?
+	if [[ "$status" -ne 0 && "$started" -eq 1 ]]; then
+		echo "---- caddy logs (redacted) ----" >&2
+		docker logs "$container" 2>&1 | redact >&2 || true
+	fi
+	docker rm -f "$container" >/dev/null 2>&1 || true
+	if [[ -f "$tmp/pids" ]]; then
+		while read -r pid; do
+			kill "$pid" >/dev/null 2>&1 || true
+		done <"$tmp/pids"
+	fi
+	rm -rf "$tmp"
+	exit "$status"
+}
+trap cleanup EXIT
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
 
 # Throwaway CA and a pi.hole certificate. Keys stay in $tmp and are removed on exit.
 openssl req -x509 -newkey rsa:2048 -nodes \
@@ -322,15 +335,35 @@ common=(
 	-H "X-FTL-SID: fake-sid-not-a-secret"
 )
 
-python3 - "$base" <<'PY' | while IFS=$'\t' read -r method path; do
-import json, sys
-base = sys.argv[1]
+# Keep the exact requests for comparison with what the stubs receive.
+python3 - >"$tmp/requests.tsv" <<'PY'
+import json
+samples = {
+    "/api/lists/": "https%3A%2F%2Ffixture.test%2Fcanary-not-a-secret.txt",
+    "/api/groups/": "Guest%20devices",
+    "/api/clients/": "192.0.2.20",
+    "/api/config/dns/hosts/": "192.0.2.10%20printer.test",
+    "/api/config/dns/cnameRecords/": "alias.test%2Cprinter.test",
+}
 for row in json.load(open("allowlist.json")):
-    print(f"{row['method']}\t{row['path']}")
+    if "prefix" in row:
+        prefix = row["prefix"]
+        path = prefix + samples.get(prefix, "ads.example.test")
+    else:
+        path = row["path"]
+    queries = [""]
+    if row["method"] != "GET":
+        if path.startswith("/api/lists"):
+            queries = ["?type=block", "?type=allow"]
+        elif path.startswith("/api/config/dns/"):
+            queries = ["?restart=false"]
+    for query in queries:
+        print(row["upstream"], row["method"], path + query, sep="\t")
 PY
-	if [[ "$method" == "POST" ]]; then
+while IFS=$'\t' read -r _ method path; do
+	if [[ "$method" == "POST" || "$method" == "PUT" ]]; then
 		code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 \
-			-X POST -H 'Content-Type: application/json' --data-binary '{}' \
+			-X "$method" -H 'Content-Type: application/json' --data-binary '{}' \
 			"${common[@]}" "$base$path" || true)
 	else
 		code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 \
@@ -340,7 +373,7 @@ PY
 		2*) ;;
 		*) die "$method $path returned $code, expected 2xx" ;;
 	esac
-done
+done <"$tmp/requests.tsv"
 say "allow: every allowlist row returned 2xx"
 
 # Query strings are forwarded upstream and must not appear in the access log.
@@ -352,7 +385,20 @@ curl -sS -o /dev/null --max-time 5 "${common[@]}" \
 denied=(
 	"PUT /api/config/dns"
 	"GET /admin/"
-	"DELETE /api/domains/deny/exact/x"
+	"PUT /api/config"
+	"POST /api/action/restartdns"
+	"POST /api/action/flush"
+	"POST /api/teleporter"
+	"PUT /api/config/dns/queryLogging/true"
+	"PUT /api/config/dns/extra/value"
+	"PUT /api/extra/value"
+	"PUT /api/domains/other/exact/x"
+	"DELETE /api/domains/deny/other/x"
+	"POST /api/domains/deny/exact/x"
+	"PUT /api/groups/"
+	"GET /api/clients/x"
+	"DELETE /api/lists/https://fixture.test/file?type=block"
+	"PUT /api/lists/a/b?type=allow"
 	"GET /api/teleporter"
 	"GET /kuma/dashboard"
 	"GET /netdata/"
@@ -370,7 +416,7 @@ denied=(
 	"GET /api/config/dns"
 	"POST /api/config/dns/hosts"
 	"DELETE /api/domains/deny/exact"
-	"GET /api/domains/deny/exact/extra"
+	"GET /api/domains/deny/exact/x/extra"
 	"POST /api/info/login"
 	"GET /netdata/api/v1/info/extra"
 	"POST /netdata/api/v1/data"
@@ -379,13 +425,13 @@ denied=(
 	"GET /api/padd"
 	"GET /metrics"
 	"GET /api/v1/info"
-	"POST /api/clients"
+	"POST /api/clients/x"
 	"DELETE /api/queries"
 	"GET /kuma/"
 	"GET /netdata/api/"
 	"OPTIONS /api/stats/summary"
 	"GET /api/search"
-	"POST /api/lists"
+	"POST /api/lists/x"
 	"GET /admin"
 	"GET /api/action/flush"
 	"GET /api/queries/"
@@ -455,10 +501,12 @@ python3 - "$tmp" <<'PY'
 import json, sys
 from pathlib import Path
 tmp = Path(sys.argv[1])
-allow = json.loads(Path("allowlist.json").read_text())
 by_up = {}
-for row in allow:
-    by_up.setdefault(row["upstream"], set()).add((row["method"], row["path"]))
+for line in (tmp / "requests.tsv").read_text().splitlines():
+    upstream, method, path = line.split("\t")
+    by_up.setdefault(upstream, set()).add((method, path))
+by_up["pihole"].add(("GET", "/api/queries?n=canary-not-a-secret"))
+by_up["netdata"].add(("GET", "/netdata/api/v1/data?chart=canary-not-a-secret"))
 
 def load(name):
     path = tmp / f"{name}.jsonl"
@@ -486,7 +534,8 @@ kuma = load("kuma")
 if not pihole or not netdata or not kuma:
     sys.exit("a stub recorded no requests")
 
-def check(rows, upstream, rewrite):
+def check(rows, upstream):
+    received = set()
     saw_sid = False
     for row in rows:
         keys = {key.lower() for key in row["headers"]}
@@ -500,7 +549,7 @@ def check(rows, upstream, rewrite):
             sys.exit(f"{upstream} saw a request with no JWT")
         if row["headers"].get("x-ftl-sid") == "fake-sid-not-a-secret":
             saw_sid = True
-        path = row["path"].split("?", 1)[0]
+        path = row["path"]
         if upstream == "netdata":
             if row["path"].startswith("/netdata"):
                 sys.exit(f"netdata prefix was not stripped: {row['path']}")
@@ -511,14 +560,17 @@ def check(rows, upstream, rewrite):
             gateway_path = "/kuma" + path
         else:
             gateway_path = path
+        received.add((row["method"], gateway_path))
         if (row["method"], gateway_path) not in by_up[upstream]:
             sys.exit(f"unexpected {upstream} request {row['method']} {row['path']}")
+    if received != by_up[upstream]:
+        sys.exit(f"missing {upstream} requests: {by_up[upstream] - received}")
     return saw_sid
 
-if not check(pihole, "pihole", None):
+if not check(pihole, "pihole"):
     sys.exit("pihole stub did not see X-FTL-SID")
-check(netdata, "netdata", None)
-check(kuma, "kuma", None)
+check(netdata, "netdata")
+check(kuma, "kuma")
 joined = "\n".join(path.read_text() for path in (tmp/"pihole.jsonl", tmp/"netdata.jsonl", tmp/"kuma.jsonl"))
 if "/healthz" in joined:
     sys.exit("healthz was proxied")

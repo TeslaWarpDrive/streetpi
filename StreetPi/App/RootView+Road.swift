@@ -233,7 +233,7 @@ extension RootView {
     }
 
     /// Runs on its own, so a long wait does not hold the other controls. Face ID already passed.
-    func startAwayGravity() async {
+    func startAwayGravity(_ action: HouseholdAction) async {
         pending = nil
         let identity = refreshIdentity()
         guard awayGravity == nil else {
@@ -254,7 +254,8 @@ extension RootView {
         awayGravity = Task {
             defer { awayGravity = nil }
             do {
-                let receipt = try await flow.run()
+                guard !Task.isCancelled, identity == refreshIdentity() else { return }
+                let receipt = try await PiholeActions.perform(action, client: client, awayGravity: flow)
                 guard !Task.isCancelled, identity == refreshIdentity() else {
                     actionNotice = ActionNotice(receipt: PiholeActions.unconfirmed)
                     return

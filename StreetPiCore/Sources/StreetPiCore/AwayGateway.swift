@@ -114,6 +114,14 @@ public struct AwayPiholeTransport: PiholeTransport {
         if let problem = AwayGatewayReply.problem(status: response.status) {
             throw problem
         }
+        // An older gate answers unknown paths with plain text. That 404 cannot
+        // establish that Pi-hole no longer has an item, even on a follow-up GET.
+        if response.status == 404,
+           DNSAPI.itemRoutes.contains(where: { request.path.hasPrefix($0.path) }) {
+            guard let body = try? JSONSerialization.jsonObject(with: response.body), body is [String: Any] else {
+                throw PiholeProblem.notUnderstood
+            }
+        }
         return response
     }
 }

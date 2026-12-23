@@ -1,6 +1,6 @@
 import Foundation
 
-/// Home-only Pi-hole v6 writes. Paths come from the public FTL OpenAPI specs.
+/// Pi-hole v6 writes. Paths come from the public FTL OpenAPI specs.
 public enum PiholeHomeWrites {
     public static func removeExactRule(named raw: String, denied: Bool) -> PiholeRequest? {
         removeRule(named: raw, denied: denied, exact: true)

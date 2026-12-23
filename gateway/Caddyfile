@@ -14,7 +14,7 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri regexp "[?].*$" ""
+				request>uri regexp "^(/api/(domains/(deny|allow)/(exact|regex)|lists|groups|clients|config/dns/(hosts|cnameRecords))/).*$|[?].*$" "$1"
 				request>headers delete
 				resp_headers delete
 			}
@@ -102,9 +102,8 @@ http://:8447 {
 		format filter {
 			wrap json
 			fields {
-				# Keep the path and drop the query string. A backslash
-				# before "?" does not survive adapt, so the class is the mark.
-				request>uri regexp "[?].*$" ""
+				# Drop queries and item values, including encoded list URLs.
+				request>uri regexp "^(/api/(domains/(deny|allow)/(exact|regex)|lists|groups|clients|config/dns/(hosts|cnameRecords))/).*$|[?].*$" "$1"
 				request>headers delete
 				resp_headers delete
 			}
@@ -278,6 +277,91 @@ http://:8447 {
 		path /api/domains/allow/exact
 	}
 	handle @allow_post_api_domains_allow_exact {
+		import pihole
+	}
+	@allow_post_api_lists {
+		method POST
+		path /api/lists
+	}
+	handle @allow_post_api_lists {
+		import pihole
+	}
+	@allow_post_api_groups {
+		method POST
+		path /api/groups
+	}
+	handle @allow_post_api_groups {
+		import pihole
+	}
+	@allow_post_api_clients {
+		method POST
+		path /api/clients
+	}
+	handle @allow_post_api_clients {
+		import pihole
+	}
+	# Match the escaped URI so %2F stays inside a single item. Ignore the query.
+	@allow_item_domains_deny_exact {
+		method GET PUT DELETE
+		vars_regexp {http.request.uri} ^/api/domains/deny/exact/[^/?]+([?].*)?$
+	}
+	handle @allow_item_domains_deny_exact {
+		import pihole
+	}
+	@allow_item_domains_deny_regex {
+		method GET PUT DELETE
+		vars_regexp {http.request.uri} ^/api/domains/deny/regex/[^/?]+([?].*)?$
+	}
+	handle @allow_item_domains_deny_regex {
+		import pihole
+	}
+	@allow_item_domains_allow_exact {
+		method GET PUT DELETE
+		vars_regexp {http.request.uri} ^/api/domains/allow/exact/[^/?]+([?].*)?$
+	}
+	handle @allow_item_domains_allow_exact {
+		import pihole
+	}
+	@allow_item_domains_allow_regex {
+		method GET PUT DELETE
+		vars_regexp {http.request.uri} ^/api/domains/allow/regex/[^/?]+([?].*)?$
+	}
+	handle @allow_item_domains_allow_regex {
+		import pihole
+	}
+	@allow_item_lists {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/lists/[^/?]+([?].*)?$
+	}
+	handle @allow_item_lists {
+		import pihole
+	}
+	@allow_item_groups {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/groups/[^/?]+([?].*)?$
+	}
+	handle @allow_item_groups {
+		import pihole
+	}
+	@allow_item_clients {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/clients/[^/?]+([?].*)?$
+	}
+	handle @allow_item_clients {
+		import pihole
+	}
+	@allow_item_config_dns_hosts {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/config/dns/hosts/[^/?]+([?].*)?$
+	}
+	handle @allow_item_config_dns_hosts {
+		import pihole
+	}
+	@allow_item_config_dns_cnameRecords {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/config/dns/cnameRecords/[^/?]+([?].*)?$
+	}
+	handle @allow_item_config_dns_cnameRecords {
 		import pihole
 	}
 	@allow_post_api_action_gravity {

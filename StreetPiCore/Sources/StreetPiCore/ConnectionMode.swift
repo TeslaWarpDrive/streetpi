@@ -59,10 +59,8 @@ public enum ConnectionMode: Sendable, Equatable {
             return AwayGate.allows(action)
         case .offline:
             return !PiholeActionRoute.callsTheAPI(action)
-        case .home:
+        case .home, .awayLive:
             return true
-        case .awayLive:
-            return !action.homeOnly
         }
     }
 }
