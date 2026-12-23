@@ -106,8 +106,14 @@ final class DNSDeskTests: XCTestCase {
         XCTAssertFalse(paused.textLogFileEnabled)
         let blocked = paused.applying(.blockDomain(named: "track.example.test"))
         XCTAssertTrue(blocked.domains.contains { $0.name == "track.example.test" && $0.detail == "Blocked" })
+        XCTAssertTrue(blocked.domainRules.contains {
+            $0.name == "track.example.test" && $0.denied && $0.exact && $0.enabled
+        })
         let allowed = blocked.applying(.allowDomain(named: "news.example.test"))
         XCTAssertTrue(allowed.domains.contains { $0.name == "news.example.test" && $0.detail == "Allowed" })
+        XCTAssertTrue(allowed.domainRules.contains {
+            $0.name == "news.example.test" && !$0.denied && $0.exact && $0.enabled
+        })
         XCTAssertEqual(allowed.lists.count, DNSDesk.houseFixture.lists.count)
         let lists = allowed.applying(.updateBlockLists)
         XCTAssertEqual(lists.listsUpdatedAt, .streetFixtureNow)

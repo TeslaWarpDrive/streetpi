@@ -99,7 +99,8 @@ public enum PiholeActions {
             title: "Exact \(list) rule verified.",
             detail: "Pi-hole shows \(name) enabled on the \(list) list. Check the query log after trying the site.",
             domainName: name,
-            domainDetail: denied ? "Blocked" : "Allowed"
+            domainDetail: denied ? "Blocked" : "Allowed",
+            domainExact: true
         )
     }
 

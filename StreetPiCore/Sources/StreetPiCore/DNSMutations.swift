@@ -9,9 +9,9 @@ extension DNSDesk {
         case .resumeAdBlocking:
             copy.blocking = DNSBlocking(enabled: true)
         case .blockDomain(let name):
-            copy.upsert(name, detail: "Blocked")
+            copy.upsert(name, detail: "Blocked", exact: true)
         case .allowDomain(let name):
-            copy.upsert(name, detail: "Allowed")
+            copy.upsert(name, detail: "Allowed", exact: true)
         case .updateBlockLists:
             copy.listsUpdatedAt = .streetFixtureNow
         case .homeWrite(let write):
@@ -32,7 +32,8 @@ extension DNSDesk {
             if detail == "Removed" {
                 copy.removeNamedRule(name, exact: receipt.domainExact)
             } else {
-                copy.upsert(name, detail: detail, exact: receipt.domainExact)
+                // Block and Allow write an exact rule. A nil kind on that receipt is still exact.
+                copy.upsert(name, detail: detail, exact: receipt.domainExact ?? true)
             }
         }
         if let updated = receipt.listsUpdatedAt {
@@ -43,14 +44,29 @@ extension DNSDesk {
     }
 
     private mutating func upsert(_ name: String, detail: String, exact: Bool? = nil) {
-        if let exact {
+        if let exact, !domainRules.isEmpty {
+            let denied = detail.hasPrefix("Blocked")
+            let enabled = !detail.hasSuffix(", off")
+            let stored = exact ? (DomainName.normalized(name) ?? name) : name
             var rules = domainRules
-            if let index = rules.firstIndex(where: { matches($0, name: name, exact: exact) }) {
-                rules[index].enabled = !detail.hasSuffix(", off")
-                domainRules = rules
-                domains = rules.map(\.row)
-                return
+            if let index = rules.firstIndex(where: {
+                matches($0, name: stored, exact: exact) && $0.denied == denied
+            }) {
+                rules[index].enabled = enabled
+            } else {
+                rules.append(
+                    DNSDomainRule(
+                        id: "\(denied ? "deny" : "allow")-\(exact ? "exact" : "regex")-\(stored)",
+                        name: stored,
+                        denied: denied,
+                        exact: exact,
+                        enabled: enabled
+                    )
+                )
             }
+            domainRules = rules
+            domains = rules.map(\.row)
+            return
         }
         if let index = domains.firstIndex(where: {
             $0.name == name && ($0.detail == detail || $0.detail == "\(detail), off")

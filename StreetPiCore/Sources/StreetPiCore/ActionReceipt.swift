@@ -7,7 +7,7 @@ public struct ActionReceipt: Sendable, Equatable {
     public var blocking: DNSBlocking?
     public var domainName: String?
     public var domainDetail: String?
-    /// Nil when the receipt is an exact-rule write from Block or Allow.
+    /// Exact or regex for a home rule write. Block and Allow set true, because those writes are exact.
     public var domainExact: Bool?
     public var listsUpdatedAt: Date?
     public var pending: Bool

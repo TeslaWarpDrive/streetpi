@@ -131,6 +131,37 @@ final class PiholeActionTests: XCTestCase {
         }
     }
 
+    func testAVerifiedBlockOrAllowShowsOnTheDomainsRules() async throws {
+        let blockTransport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a"}}"#),
+            .json(201, "{}"),
+            .json(200, #"{"domains":[{"domain":"track.example.test","enabled":true,"kind":"exact","type":"deny"}]}"#),
+        ])
+        let blocked = try await send(.blockDomain(named: "track.example.test"), client: makeClient(blockTransport))
+        XCTAssertFalse(blocked.pending)
+        XCTAssertEqual(blocked.domainExact, true)
+        let afterBlock = DNSDesk.houseFixture.adopting(blocked)
+        XCTAssertTrue(afterBlock.domainRules.contains {
+            $0.name == "track.example.test" && $0.denied && $0.exact && $0.enabled
+        })
+        XCTAssertTrue(afterBlock.domains.contains { $0.name == "track.example.test" && $0.detail == "Blocked" })
+        XCTAssertTrue(afterBlock.domainRules.contains { $0.name == "ads.example.test" && $0.exact })
+
+        let allowTransport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a"}}"#),
+            .json(200, #"{"processed":{"success":[{"item":"open.example.test"}],"errors":[]}}"#),
+            .json(200, #"{"domains":[{"domain":"open.example.test","enabled":true,"kind":"exact","type":"allow"}]}"#),
+        ])
+        let allowed = try await send(.allowDomain(named: "open.example.test"), client: makeClient(allowTransport))
+        XCTAssertFalse(allowed.pending)
+        XCTAssertEqual(allowed.domainExact, true)
+        let afterAllow = DNSDesk.houseFixture.adopting(allowed)
+        XCTAssertTrue(afterAllow.domainRules.contains {
+            $0.name == "open.example.test" && !$0.denied && $0.exact && $0.enabled
+        })
+        XCTAssertTrue(afterAllow.domains.contains { $0.name == "open.example.test" && $0.detail == "Allowed" })
+    }
+
     func testNoSuccessForAContradictionMissingTimerOrLostResponse() async throws {
         for read in [
             ScriptedPiholeTransport.Step.json(200, #"{"blocking":"enabled"}"#),
