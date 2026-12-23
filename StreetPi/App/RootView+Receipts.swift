@@ -32,6 +32,9 @@ extension RootView {
         receiptRevision += 1
         desk = desk.adopting(receipt)
         actionNotice = ActionNotice(receipt: receipt)
+        if receipt.reloadsDesk, !receipt.pending {
+            Task { await refreshAdBlocker(true) }
+        }
         guard let blocking = receipt.blocking, let snapshot = screen.snapshot,
               let total = snapshot.dns?.queriesToday, let blocked = snapshot.dns?.blockedToday else { return }
         desk.spokenLine = AdBlockerVoice.line(

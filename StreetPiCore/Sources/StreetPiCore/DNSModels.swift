@@ -85,12 +85,29 @@ public struct DNSListRow: Sendable, Equatable, Identifiable, Codable {
     public var name: String
     public var host: String
     public var enabled: Bool
+    public var address: String
+    public var kind: String
+    public var comment: String?
+    public var groups: [Int]
 
-    public init(id: String, name: String, host: String, enabled: Bool) {
+    public init(
+        id: String,
+        name: String,
+        host: String,
+        enabled: Bool,
+        address: String? = nil,
+        kind: String = "block",
+        comment: String? = nil,
+        groups: [Int] = [0]
+    ) {
         self.id = id
         self.name = name
         self.host = host
         self.enabled = enabled
+        self.address = address ?? host
+        self.kind = kind
+        self.comment = comment
+        self.groups = groups
     }
 
     public var statusWord: String {
@@ -153,6 +170,15 @@ public enum DNSCopy {
     public static let emptyChartTitle = "No lookups in the last day."
     public static let emptyChartDetail = "The last day will show here once a device looks something up."
     public static let localNamesNote = "These names stay on the Pi. This phone can read them."
+    public static let localNamesHomeNote = """
+    At home this phone can add or remove a local name. \
+    The change is saved on the Pi. Name lookup may keep the old answer until the Pi reloads DNS. \
+    This phone does not reload DNS.
+    """
+    public static let localNamesRefused = """
+    The app password cannot change local names on this Pi. \
+    Pi-hole needs permission for the app password to edit settings.
+    """
     public static let upkeepDetail = """
     The text log file is off. Lookups are still kept in memory and in the history, back to July. \
     You can update the block lists from this phone. Other settings stay as they are.

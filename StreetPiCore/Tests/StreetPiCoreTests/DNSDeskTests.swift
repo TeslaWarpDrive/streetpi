@@ -75,7 +75,25 @@ final class DNSDeskTests: XCTestCase {
                 "/api/action/gravity",
             ]
         )
-        XCTAssertTrue(DNSAPI.routes.allSatisfy { $0.method != "PATCH" && $0.method != "PUT" })
+        XCTAssertTrue(DNSAPI.routes.allSatisfy { $0.method != "PATCH" })
+        XCTAssertTrue(DNSAPI.recognizes(method: "PUT", path: "/api/domains/deny/exact/ads.example.test"))
+        XCTAssertTrue(DNSAPI.recognizes(method: "DELETE", path: "/api/domains/allow/exact/news.example.test"))
+        XCTAssertTrue(DNSAPI.recognizes(method: "POST", path: "/api/lists?type=block"))
+        XCTAssertTrue(
+            DNSAPI.recognizes(
+                method: "PUT",
+                path: "/api/lists/https%3A%2F%2Ffixture.local%2Fblock.txt?type=block"
+            )
+        )
+        XCTAssertTrue(DNSAPI.recognizes(method: "DELETE", path: "/api/groups/Guests"))
+        XCTAssertTrue(DNSAPI.recognizes(method: "PUT", path: "/api/clients/192.0.2.20"))
+        XCTAssertTrue(
+            DNSAPI.recognizes(
+                method: "PUT",
+                path: "/api/config/dns/hosts/192.0.2.10%20printer.fixture.local?restart=false"
+            )
+        )
+        XCTAssertFalse(DNSAPI.recognizes(method: "POST", path: "/api/action/restartdns"))
         XCTAssertTrue(DNSAPI.routes.allSatisfy { !$0.path.contains("192.168") && !$0.path.contains("://") })
         XCTAssertFalse(DNSAPI.routes.contains { $0.path.contains("restart") || $0.path.contains("flush") })
         XCTAssertFalse(DNSAPI.routes.contains { $0.path.contains("teleporter") })

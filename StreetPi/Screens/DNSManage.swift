@@ -35,12 +35,13 @@ struct DomainScreen: View {
 
     @State private var editing = false
     @Environment(\.streetPiReachable) private var reachable
+    @Environment(\.streetPiHomeWrites) private var homeWrites
 
     var body: some View {
         ControlScreen(wide: wide) {
             ControlTitle(
                 title: "Domains",
-                line: "Block or allow one name for the whole house. This phone cannot remove or turn off a rule.",
+                line: domainLine,
                 theme: theme
             )
             if reachable {
@@ -55,6 +56,7 @@ struct DomainScreen: View {
                         row: row,
                         rules: domains,
                         reachable: reachable,
+                        homeWrites: homeWrites,
                         theme: theme,
                         onAction: onAction
                     )
@@ -65,32 +67,112 @@ struct DomainScreen: View {
             DomainEditor(theme: theme, rules: domains, onAction: onAction)
         }
     }
+
+    private var domainLine: String {
+        if homeWrites {
+            return "Block or allow one name for the whole house. At home you can also turn a rule off or remove it."
+        }
+        return "Block or allow one name for the whole house. This phone cannot remove or turn off a rule."
+    }
 }
 
 struct LocalNamesScreen: View {
-    var hosts: [NamedRow]
-    var cnames: [NamedRow]
+    var hosts: [DNSHostRecord]
+    var cnames: [DNSCnameRecord]
+    var writable: Bool?
     var theme: StreetTheme
     var wide: Bool
+    var onAction: (HouseholdAction) -> Void
+
+    @State private var addingHost = false
+    @State private var addingCNAME = false
+    @Environment(\.streetPiHomeWrites) private var homeWrites
+    @Environment(\.streetPiReachable) private var reachable
 
     var body: some View {
         ControlScreen(wide: wide) {
-            ControlTitle(title: "Local names", line: DNSCopy.localNamesNote, theme: theme)
-            nameSection("Addresses", rows: hosts)
-            nameSection("Other names", rows: cnames)
+            ControlTitle(title: "Local names", line: line, theme: theme)
+            if canEdit {
+                HomeActionButton(title: "Add an address", theme: theme) { addingHost = true }
+                HomeActionButton(title: "Add another name", theme: theme) { addingCNAME = true }
+            }
+            hostSection
+            cnameSection
+        }
+        .sheet(isPresented: $addingHost) {
+            HomeFieldEditor(
+                title: "One local address",
+                line: "This name will point at that address on the house Pi.",
+                prompt: "192.0.2.10",
+                secondPrompt: "printer.fixture.local",
+                theme: theme,
+                onSubmit: addHost
+            )
+        }
+        .sheet(isPresented: $addingCNAME) {
+            HomeFieldEditor(
+                title: "One other name",
+                line: "This name will point at another name on the house Pi.",
+                prompt: "camera.fixture.local",
+                secondPrompt: "printer.fixture.local",
+                theme: theme,
+                onSubmit: addCNAME
+            )
+        }
+    }
+
+    private var canEdit: Bool {
+        homeWrites && reachable && writable != false
+    }
+
+    private var line: String {
+        if writable == false { return DNSCopy.localNamesRefused }
+        if canEdit { return DNSCopy.localNamesHomeNote }
+        return DNSCopy.localNamesNote
+    }
+
+    @ViewBuilder
+    private var hostSection: some View {
+        if hosts.isEmpty == false {
+            ControlSection(title: "Addresses", theme: theme)
+            ForEach(hosts) { row in
+                VStack(alignment: .leading, spacing: Rhythm.line) {
+                    PlainTile(title: row.hostname, line: row.address, theme: theme)
+                    if canEdit {
+                        HomeActionButton(title: "Remove", theme: theme) {
+                            onAction(.homeWrite(.removeHost(record: row.record)))
+                        }
+                        .accessibilityLabel("Remove \(row.hostname)")
+                    }
+                }
+            }
         }
     }
 
     @ViewBuilder
-    private func nameSection(_ title: String, rows: [NamedRow]) -> some View {
-        if rows.isEmpty == false {
-            ControlSection(title: title, theme: theme)
-            ControlGrid {
-                ForEach(rows) { row in
-                    PlainTile(title: row.name, line: row.detail, theme: theme)
+    private var cnameSection: some View {
+        if cnames.isEmpty == false {
+            ControlSection(title: "Other names", theme: theme)
+            ForEach(cnames) { row in
+                VStack(alignment: .leading, spacing: Rhythm.line) {
+                    PlainTile(title: row.alias, line: row.target, theme: theme)
+                    if canEdit {
+                        HomeActionButton(title: "Remove", theme: theme) {
+                            onAction(.homeWrite(.removeCNAME(record: row.record)))
+                        }
+                        .accessibilityLabel("Remove \(row.alias)")
+                    }
                 }
             }
         }
+    }
+
+    private func addHost(_ address: String, _ hostname: String) {
+        onAction(.homeWrite(.addHost(address: address, hostname: hostname)))
+    }
+
+    private func addCNAME(_ alias: String, _ target: String) {
+        onAction(.homeWrite(.addCNAME(alias: alias, target: target)))
     }
 }
 
@@ -98,25 +180,73 @@ struct ListScreen: View {
     var lists: [DNSListRow]
     var theme: StreetTheme
     var wide: Bool
+    var onAction: (HouseholdAction) -> Void
+
+    @State private var adding = false
+    @Environment(\.streetPiHomeWrites) private var homeWrites
+    @Environment(\.streetPiReachable) private var reachable
 
     var body: some View {
         ControlScreen(wide: wide) {
-            ControlTitle(
-                title: "Block lists",
-                line: "Lists the filter uses. This phone does not add, remove, or turn them off.",
-                theme: theme
-            )
-            ControlGrid {
-                ForEach(lists) { list in
-                    NumberTile(
-                        label: list.name,
-                        number: list.statusWord,
-                        line: list.host,
-                        theme: theme
-                    )
-                }
+            ControlTitle(title: "Block lists", line: line, theme: theme)
+            if canEdit {
+                HomeActionButton(title: "Add a block list", theme: theme) { adding = true }
+            }
+            ForEach(lists) { list in
+                listRow(list)
             }
         }
+        .sheet(isPresented: $adding) {
+            HomeFieldEditor(
+                title: "One block list",
+                line: "The Pi will download this list, then update the filter.",
+                prompt: "https://fixture.local/block.txt",
+                secondPrompt: nil,
+                theme: theme,
+                onSubmit: addList
+            )
+        }
+    }
+
+    private var canEdit: Bool { homeWrites && reachable }
+
+    private var line: String {
+        if canEdit {
+            return "Lists the filter uses. At home you can add, remove, or turn a block list off."
+        }
+        return "Lists the filter uses. This phone does not add, remove, or turn them off."
+    }
+
+    private func listRow(_ list: DNSListRow) -> some View {
+        VStack(alignment: .leading, spacing: Rhythm.line) {
+            NumberTile(
+                label: list.name,
+                number: list.statusWord,
+                line: list.host,
+                theme: theme
+            )
+            if canEdit, list.kind == "block" {
+                if list.enabled {
+                    HomeActionButton(title: "Turn off", theme: theme) {
+                        onAction(.homeWrite(.setBlockList(address: list.address, enabled: false)))
+                    }
+                    .accessibilityLabel("Turn off \(list.name)")
+                } else {
+                    HomeActionButton(title: "Turn on", theme: theme) {
+                        onAction(.homeWrite(.setBlockList(address: list.address, enabled: true)))
+                    }
+                    .accessibilityLabel("Turn on \(list.name)")
+                }
+                HomeActionButton(title: "Remove", theme: theme) {
+                    onAction(.homeWrite(.removeBlockList(address: list.address)))
+                }
+                .accessibilityLabel("Remove \(list.name)")
+            }
+        }
+    }
+
+    private func addList(_ address: String, _: String) {
+        onAction(.homeWrite(.addBlockList(address: address)))
     }
 }
 

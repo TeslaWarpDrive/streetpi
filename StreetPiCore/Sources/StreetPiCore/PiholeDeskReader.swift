@@ -50,11 +50,13 @@ extension PiholeClient {
         let clientsTop = try await topClients()
         let recent = try await queries()
         let known = try await activeClients(count: facts.activeClients)
-        let groupRows = try await groups()
-        let domainRows = try await domains()
+        let groupItems = try await groupRecords()
+        let domainItems = try await domainRules()
         let listRows = try await lists()
-        let hostRows = try await hosts()
-        let aliasRows = try await cnames()
+        let hostItems = try await hostRecords()
+        let aliasItems = try await cnameRecords()
+        let records = try await clientRecords()
+        let sudo = try? await appSudo()
         let textLog = try await textLogEnabled()
         let line = AdBlockerVoice.line(
             blocked: facts.blocked,
@@ -70,11 +72,11 @@ extension PiholeClient {
             listCount: listRows.count,
             listsUpdatedAt: updated,
             clients: known,
-            groups: groupRows,
-            domains: domainRows,
+            groups: groupItems.map(\.row),
+            domains: domainItems.map(\.row),
             lists: listRows,
-            hosts: hostRows,
-            cnames: aliasRows,
+            hosts: hostItems.map(\.row),
+            cnames: aliasItems.map(\.row),
             services: [],
             queries: recent,
             topDomains: busiestDomains,
@@ -82,7 +84,13 @@ extension PiholeClient {
             blockedDomains: blockedNames,
             spokenLine: line,
             listsUpdateKnown: facts.listsUpdatedAt != nil,
-            upkeepNote: AdBlockerVoice.upkeep(textLogOn: textLog, listsKnown: facts.listsUpdatedAt != nil)
+            upkeepNote: AdBlockerVoice.upkeep(textLogOn: textLog, listsKnown: facts.listsUpdatedAt != nil),
+            clientRecords: records,
+            groupRecords: groupItems,
+            domainRules: domainItems,
+            hostRecords: hostItems,
+            cnameRecords: aliasItems,
+            localNamesWritable: sudo
         )
         return PiholeDeskLoad(
             desk: desk,

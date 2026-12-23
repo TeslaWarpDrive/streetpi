@@ -137,45 +137,126 @@ public enum PiholeDecode {
     }
 
     public static func clients(from data: Data) throws -> [NamedRow] {
-        try rows(from: data, key: "clients") { row, index in
-            let name = (row["name"] as? String) ?? (row["client"] as? String) ?? "Device"
-            let detail = (row["comment"] as? String) ?? "Known"
-            return NamedRow(id: "\(index)", name: name, detail: detail)
+        try clientRecords(from: data).map { record in
+            NamedRow(id: record.client, name: record.title, detail: record.comment ?? "Known")
+        }
+    }
+
+    public static func clientRecords(from data: Data) throws -> [DNSClientRecord] {
+        try rows(from: data, key: "clients") { row, _ in
+            let client = text(row["client"]) ?? text(row["ip"]) ?? "device"
+            return DNSClientRecord(
+                client: client,
+                name: text(row["name"]),
+                comment: text(row["comment"]),
+                groups: ints(row["groups"])
+            )
         }
     }
 
     public static func groups(from data: Data) throws -> [NamedRow] {
+        try groupRecords(from: data).map(\.row)
+    }
+
+    public static func groupRecords(from data: Data) throws -> [DNSGroupRecord] {
         try rows(from: data, key: "groups") { row, index in
-            let name = (row["name"] as? String) ?? "Group"
-            let detail = (row["comment"] as? String) ?? "Devices that share a rule"
-            return NamedRow(id: "\(index)", name: name, detail: detail)
+            let name = text(row["name"]) ?? "Group"
+            return DNSGroupRecord(
+                id: "\(int(row["id"]) ?? index)",
+                name: name,
+                comment: text(row["comment"]),
+                enabled: (row["enabled"] as? Bool) ?? true,
+                groupID: int(row["id"]) ?? index
+            )
         }
     }
 
     public static func lists(from data: Data) throws -> [DNSListRow] {
         try rows(from: data, key: "lists") { row, index in
-            let address = (row["address"] as? String) ?? "fixture.local"
-            let name = (row["comment"] as? String) ?? address
+            let address = text(row["address"]) ?? "fixture.local"
+            let comment = text(row["comment"])
+            let name = comment ?? address
             let enabled = (row["enabled"] as? Bool) ?? true
-            return DNSListRow(id: "\(index)", name: name, host: host(from: address), enabled: enabled)
+            let kind = text(row["type"]) ?? "block"
+            return DNSListRow(
+                id: "\(index)",
+                name: name,
+                host: host(from: address),
+                enabled: enabled,
+                address: address,
+                kind: kind,
+                comment: comment,
+                groups: ints(row["groups"])
+            )
         }
     }
 
     public static func hosts(from data: Data) throws -> [NamedRow] {
-        try stringRows(from: data, keys: ["hosts"]) { line, index in
-            let parts = line.split(separator: " ")
-            let name = parts.count > 1 ? String(parts[1]) : line
-            return NamedRow(id: "host-\(index)", name: name, detail: "Inside the house")
+        try hostRecords(from: data).map(\.row)
+    }
+
+    public static func hostRecords(from data: Data) throws -> [DNSHostRecord] {
+        try stringList(data, keys: ["hosts"]).map { line in
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            let address = parts.first ?? line
+            let hostname = parts.count > 1 ? parts[1] : line
+            return DNSHostRecord(record: line, address: address, hostname: hostname)
         }
     }
 
     public static func domainRows(from data: Data, detail: String) throws -> [NamedRow] {
+        try domainRules(from: data, denied: detail == "Blocked").map(\.row)
+    }
+
+    public static func domainRules(from data: Data, denied: Bool) throws -> [DNSDomainRule] {
         try rows(from: data, key: "domains") { row, index in
             let name = text(row["domain"]) ?? text(row["unicode"]) ?? "A name"
-            let enabled = (row["enabled"] as? Bool) ?? true
-            let note = enabled ? detail : "\(detail), off"
-            return NamedRow(id: "\(detail)-\(index)", name: name, detail: note)
+            let kind = text(row["kind"]) ?? "exact"
+            return DNSDomainRule(
+                id: "\(denied ? "deny" : "allow")-\(index)",
+                name: name,
+                denied: denied,
+                exact: kind == "exact",
+                enabled: (row["enabled"] as? Bool) ?? true,
+                comment: text(row["comment"]),
+                groups: ints(row["groups"])
+            )
         }
+    }
+
+    public static func exactRule(from data: Data) throws -> DNSDomainRule? {
+        let root = try object(data)
+        guard let list = root["domains"] as? [[String: Any]] else { throw PiholeProblem.notUnderstood }
+        guard let row = list.first else { return nil }
+        let name = text(row["domain"]) ?? text(row["unicode"]) ?? ""
+        let type = text(row["type"]) ?? "deny"
+        return DNSDomainRule(
+            id: name,
+            name: name,
+            denied: type == "deny",
+            exact: (text(row["kind"]) ?? "exact") == "exact",
+            enabled: (row["enabled"] as? Bool) ?? true,
+            comment: text(row["comment"]),
+            groups: ints(row["groups"])
+        )
+    }
+
+    public static func hostLines(from data: Data) throws -> [String] {
+        try stringList(data, keys: ["hosts"])
+    }
+
+    public static func cnameLines(from data: Data) throws -> [String] {
+        try stringList(data, keys: ["cnameRecords"])
+    }
+
+    /// Nil when the config body does not say. False means the app password cannot write settings.
+    public static func appSudo(from data: Data) -> Bool? {
+        guard let root = try? object(data) else { return nil }
+        if let flag = root["app_sudo"] as? Bool { return flag }
+        let config = root["config"] as? [String: Any]
+        let web = config?["webserver"] as? [String: Any]
+        let api = web?["api"] as? [String: Any]
+        return api?["app_sudo"] as? Bool
     }
 
     public static func queryLogging(from data: Data) throws -> Bool {
@@ -208,11 +289,15 @@ public enum PiholeDecode {
     }
 
     public static func cnames(from data: Data) throws -> [NamedRow] {
-        try stringRows(from: data, keys: ["cnameRecords"]) { line, index in
+        try cnameRecords(from: data).map(\.row)
+    }
+
+    public static func cnameRecords(from data: Data) throws -> [DNSCnameRecord] {
+        try stringList(data, keys: ["cnameRecords"]).map { line in
             let parts = line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            let name = parts.first ?? line
-            let detail = parts.count > 1 ? parts[1] : "Another name"
-            return NamedRow(id: "cname-\(index)", name: name, detail: detail)
+            let alias = parts.first ?? line
+            let target = parts.count > 1 ? parts[1] : "Another name"
+            return DNSCnameRecord(record: line, alias: alias, target: target)
         }
     }
 
@@ -372,6 +457,12 @@ public enum PiholeDecode {
             if printable { output.append(character) }
         }
         return output
+    }
+
+    private static func ints(_ value: Any?) -> [Int] {
+        guard let list = value as? [Any] else { return [0] }
+        let numbers = list.compactMap(int)
+        return numbers.isEmpty ? [0] : numbers
     }
 
     private static func int(_ value: Any?) -> Int? {

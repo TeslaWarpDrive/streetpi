@@ -46,30 +46,37 @@ struct DNSPageBody: View {
         case .services:
             DNSServices(theme: theme, wide: wide)
         case .clients:
-            ReadOnlyRows(
-                title: page.title,
-                intro: "Devices using the Pi for lookups in the last 24 hours.",
-                rows: desk.clients,
+            ClientManageScreen(
+                activity: desk.clients,
+                records: desk.clientRecords,
                 notice: desk.clients.isEmpty
                     ? (desk.clientsNote ?? "No devices have made lookups yet. Pull down to refresh.")
                     : nil,
                 theme: theme,
-                wide: wide
+                wide: wide,
+                onAction: onAction
             )
         case .groups:
-            ReadOnlyRows(
-                title: page.title,
-                intro: "Devices that share a rule.",
-                rows: desk.groups,
+            GroupManageScreen(
+                groups: desk.groupRecords,
+                fallback: desk.groups,
                 theme: theme,
-                wide: wide
+                wide: wide,
+                onAction: onAction
             )
         case .domains:
             DomainScreen(domains: desk.domains, theme: theme, wide: wide, onAction: onAction)
         case .lists:
-            ListScreen(lists: desk.lists, theme: theme, wide: wide)
+            ListScreen(lists: desk.lists, theme: theme, wide: wide, onAction: onAction)
         case .localNames:
-            LocalNamesScreen(hosts: desk.hosts, cnames: desk.cnames, theme: theme, wide: wide)
+            LocalNamesScreen(
+                hosts: desk.hostRecords,
+                cnames: desk.cnameRecords,
+                writable: desk.localNamesWritable,
+                theme: theme,
+                wide: wide,
+                onAction: onAction
+            )
         case .upkeep:
             DNSUpkeep(desk: desk, theme: theme, wide: wide, now: now, onAction: onAction)
         }

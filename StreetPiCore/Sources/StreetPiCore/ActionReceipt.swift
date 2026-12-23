@@ -9,6 +9,8 @@ public struct ActionReceipt: Sendable, Equatable {
     public var domainDetail: String?
     public var listsUpdatedAt: Date?
     public var pending: Bool
+    /// Home writes change lists the last poll already showed. The next desk read replaces them.
+    public var reloadsDesk: Bool
 
     public init(
         title: String,
@@ -17,7 +19,8 @@ public struct ActionReceipt: Sendable, Equatable {
         domainName: String? = nil,
         domainDetail: String? = nil,
         listsUpdatedAt: Date? = nil,
-        pending: Bool = false
+        pending: Bool = false,
+        reloadsDesk: Bool = false
     ) {
         self.title = title
         self.detail = detail
@@ -26,6 +29,7 @@ public struct ActionReceipt: Sendable, Equatable {
         self.domainDetail = domainDetail
         self.listsUpdatedAt = listsUpdatedAt
         self.pending = pending
+        self.reloadsDesk = reloadsDesk
     }
 }
 

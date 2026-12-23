@@ -68,7 +68,8 @@ public enum PiService: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .piHole:
             "This phone can pause filtering, add one exact block or allow, and update the block lists. "
-                + "It cannot remove, disable, or turn a rule back on."
+                + "At home it can also remove or turn a rule off, edit lists, groups, and client records, "
+                + "and change local names when the app password is allowed to."
         case .unbound:
             "This phone can check Unbound. It cannot restart the resolver."
         case .address:

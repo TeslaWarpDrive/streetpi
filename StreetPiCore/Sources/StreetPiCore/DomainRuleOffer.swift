@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which exact Pi-hole writes are honest for one name, given the last domain read.
-/// POST can add a missing exact rule. It cannot remove, disable, or turn a rule back on.
+/// POST can add a missing exact rule. At home, remove, disable, and re-enable use the item path.
 public struct DomainRuleOffer: Sendable, Equatable {
     public var name: String
     public var canBlock: Bool
@@ -62,21 +62,19 @@ public struct DomainRuleOffer: Sendable, Equatable {
         denyOff: Bool
     ) -> String? {
         if allowOn {
-            return "An allow rule already lets \(name) through. "
-                + "This phone cannot remove or turn off that rule."
+            return "An allow rule already lets \(name) through."
         }
         if allowOff && denyOff {
-            return "Rules for \(name) are off. This phone cannot turn them back on or remove them."
+            return "Rules for \(name) are off."
         }
         if allowOff {
-            return "An allow rule for \(name) is off. This phone cannot turn it back on or remove it."
+            return "An allow rule for \(name) is off."
         }
         if denyOff {
-            return "A block rule for \(name) is off. This phone cannot turn it back on or remove it."
+            return "A block rule for \(name) is off."
         }
         if denyOn {
-            return "\(name) is blocked. Allowing it adds a rule that takes priority. "
-                + "This phone cannot remove the block."
+            return "\(name) is blocked. Allowing it adds a rule that takes priority."
         }
         return nil
     }

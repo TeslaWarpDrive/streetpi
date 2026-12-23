@@ -145,6 +145,7 @@ enum LiveHTTPProblem: Error, Sendable, Equatable {
 protocol LiveHTTPSending: Sendable {
     func get(_ url: URL, headers: [String: String]) async throws -> LiveHTTPResponse
     func post(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse
+    func put(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse
     func delete(_ url: URL, headers: [String: String]) async throws -> LiveHTTPResponse
 }
 
@@ -202,6 +203,14 @@ final class LiveHTTPClient: LiveHTTPSending, @unchecked Sendable {
         body: Data? = nil
     ) async throws -> LiveHTTPResponse {
         try await send(method: "POST", url: url, headers: headers, body: body)
+    }
+
+    func put(
+        _ url: URL,
+        headers: [String: String] = [:],
+        body: Data? = nil
+    ) async throws -> LiveHTTPResponse {
+        try await send(method: "PUT", url: url, headers: headers, body: body)
     }
 
     func delete(_ url: URL, headers: [String: String] = [:]) async throws -> LiveHTTPResponse {

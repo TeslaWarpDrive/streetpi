@@ -59,6 +59,10 @@ final class AwayHTTPClient: LiveHTTPSending, @unchecked Sendable {
         try await send(method: "POST", url: url, headers: headers, body: body)
     }
 
+    func put(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse {
+        try await send(method: "PUT", url: url, headers: headers, body: body)
+    }
+
     func delete(_ url: URL, headers: [String: String]) async throws -> LiveHTTPResponse {
         try await send(method: "DELETE", url: url, headers: headers, body: nil)
     }

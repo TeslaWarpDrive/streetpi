@@ -161,9 +161,26 @@ public actor PiholeClient {
     }
 
     public func domains() async throws -> [NamedRow] {
-        let denied = try PiholeDecode.domainRows(from: try await get("/api/domains/deny"), detail: "Blocked")
-        let allowed = try PiholeDecode.domainRows(from: try await get("/api/domains/allow"), detail: "Allowed")
+        let rules = try await domainRules()
+        return rules.map(\.row)
+    }
+
+    public func domainRules() async throws -> [DNSDomainRule] {
+        let denied = try PiholeDecode.domainRules(from: try await get("/api/domains/deny"), denied: true)
+        let allowed = try PiholeDecode.domainRules(from: try await get("/api/domains/allow"), denied: false)
         return denied + allowed
+    }
+
+    public func exactRule(named: String, denied: Bool) async throws -> DNSDomainRule? {
+        guard let path = PiholeHomeWrites.readExactRule(named: named, denied: denied) else {
+            throw PiholeProblem.invalidDomain
+        }
+        let response = try await perform(
+            PiholeRequest(method: "GET", path: path, headers: [:], body: nil),
+            missingOK: true
+        )
+        if response.status == 404 { return nil }
+        return try PiholeDecode.exactRule(from: response.body)
     }
 
     public func queryLogging() async throws -> Bool {
@@ -191,8 +208,16 @@ public actor PiholeClient {
         try PiholeDecode.clients(from: try await get("/api/clients"))
     }
 
+    public func clientRecords() async throws -> [DNSClientRecord] {
+        try PiholeDecode.clientRecords(from: try await get("/api/clients"))
+    }
+
     public func groups() async throws -> [NamedRow] {
         try PiholeDecode.groups(from: try await get("/api/groups"))
+    }
+
+    public func groupRecords() async throws -> [DNSGroupRecord] {
+        try PiholeDecode.groupRecords(from: try await get("/api/groups"))
     }
 
     public func lists() async throws -> [DNSListRow] {
@@ -203,8 +228,32 @@ public actor PiholeClient {
         try PiholeDecode.hosts(from: try await get("/api/config/dns/hosts"))
     }
 
+    public func hostLines() async throws -> [String] {
+        try PiholeDecode.hostLines(from: try await get("/api/config/dns/hosts"))
+    }
+
+    public func hostRecords() async throws -> [DNSHostRecord] {
+        try PiholeDecode.hostRecords(from: try await get("/api/config/dns/hosts"))
+    }
+
     public func cnames() async throws -> [NamedRow] {
         try PiholeDecode.cnames(from: try await get("/api/config/dns/cnameRecords"))
+    }
+
+    public func cnameLines() async throws -> [String] {
+        try PiholeDecode.cnameLines(from: try await get("/api/config/dns/cnameRecords"))
+    }
+
+    public func cnameRecords() async throws -> [DNSCnameRecord] {
+        try PiholeDecode.cnameRecords(from: try await get("/api/config/dns/cnameRecords"))
+    }
+
+    public func appSudo() async throws -> Bool? {
+        PiholeDecode.appSudo(from: try await get("/api/config"))
+    }
+
+    public func sendHome(_ request: PiholeRequest) async throws {
+        _ = try await perform(request, badRequest: .notUnderstood, missingOK: request.method == "DELETE")
     }
 
     /// Reuse a session id this phone already holds. A 401 still signs in again.
@@ -268,7 +317,8 @@ public actor PiholeClient {
     /// sign-in itself becomes `needsSignIn`.
     private func perform(
         _ request: PiholeRequest,
-        badRequest: PiholeProblem = .notUnderstood
+        badRequest: PiholeProblem = .notUnderstood,
+        missingOK: Bool = false
     ) async throws -> PiholeResponse {
         var sid = try await validSID()
         var response = try await send(request, sid: sid)
@@ -282,7 +332,7 @@ public actor PiholeClient {
             // The password worked and the Pi still turned the new session away. Try again later.
             throw PiholeProblem.offline
         }
-        try accept(response, badRequest: badRequest)
+        try accept(response, badRequest: badRequest, missingOK: missingOK)
         return response
     }
 
@@ -382,7 +432,7 @@ public actor PiholeClient {
         return SID(value: wire.session.sid, expiresAt: now().addingTimeInterval(TimeInterval(validity)))
     }
 
-    private func accept(_ response: PiholeResponse, badRequest: PiholeProblem) throws {
+    private func accept(_ response: PiholeResponse, badRequest: PiholeProblem, missingOK: Bool) throws {
         switch response.status {
         case 200...299:
             return
@@ -392,6 +442,8 @@ public actor PiholeClient {
             throw PiholeProblem.needsSignIn
         case 403:
             throw PiholeProblem.refused
+        case 404 where missingOK:
+            return
         case 409:
             throw PiholeProblem.busy
         default:

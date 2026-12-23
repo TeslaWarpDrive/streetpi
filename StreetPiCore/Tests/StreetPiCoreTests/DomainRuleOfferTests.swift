@@ -22,7 +22,7 @@ final class DomainRuleOfferTests: XCTestCase {
         XCTAssertFalse(offer.canBlock)
         XCTAssertTrue(offer.canAllow)
         XCTAssertTrue(offer.note?.contains("takes priority") ?? false)
-        XCTAssertTrue(offer.note?.contains("cannot remove") ?? false)
+        XCTAssertTrue(offer.note?.contains("blocked") ?? false)
         XCTAssertTrue(offer.offersAllow(for: .blocked))
         XCTAssertFalse(offer.offersBlock(for: .allowed))
     }
@@ -32,7 +32,7 @@ final class DomainRuleOfferTests: XCTestCase {
         let offer = try XCTUnwrap(DomainRuleOffer.decide(named: "news.example.test", rules: rules))
         XCTAssertFalse(offer.canBlock)
         XCTAssertFalse(offer.canAllow)
-        XCTAssertTrue(offer.note?.contains("cannot remove or turn off") ?? false)
+        XCTAssertTrue(offer.note?.contains("already lets") ?? false)
         XCTAssertFalse(offer.offersBlock(for: .allowed))
         XCTAssertFalse(offer.offersAllow(for: .blocked))
     }
@@ -42,13 +42,13 @@ final class DomainRuleOfferTests: XCTestCase {
         let blocked = try XCTUnwrap(DomainRuleOffer.decide(named: "ads.example.test", rules: denyOff))
         XCTAssertFalse(blocked.canBlock)
         XCTAssertTrue(blocked.canAllow)
-        XCTAssertTrue(blocked.note?.contains("cannot turn it back on") ?? false)
+        XCTAssertTrue(blocked.note?.contains("is off") ?? false)
 
         let allowOff = [NamedRow(id: "news", name: "news.example.test", detail: "Allowed, off")]
         let allowed = try XCTUnwrap(DomainRuleOffer.decide(named: "news.example.test", rules: allowOff))
         XCTAssertTrue(allowed.canBlock)
         XCTAssertFalse(allowed.canAllow)
-        XCTAssertTrue(allowed.note?.contains("cannot turn it back on") ?? false)
+        XCTAssertTrue(allowed.note?.contains("is off") ?? false)
     }
 
     func testHouseFixtureQueryLogOffers() throws {
@@ -76,7 +76,7 @@ final class DomainRuleOfferTests: XCTestCase {
         }
         XCTAssertTrue(PiService.kuma.missingControl.contains("cannot pause"))
         XCTAssertTrue(PiService.backup.missingControl.contains("cannot start"))
-        XCTAssertTrue(PiService.piHole.missingControl.contains("cannot remove"))
+        XCTAssertTrue(PiService.piHole.missingControl.contains("At home"))
         XCTAssertTrue(PiService.assistant.missingControl.contains("HTTP"))
     }
 }

@@ -30,6 +30,22 @@ final class LivePiholeTransportTests: XCTestCase {
             PiholeRequest(method: "POST", path: "/api/action/gravity", headers: [:], body: Data("{}".utf8))
         )
         XCTAssertEqual(http.sent.last?.url.absoluteString, "https://fixture.test/api/action/gravity")
+
+        let putBody = Data("{\"enabled\":false}".utf8)
+        _ = try await transport.send(
+            PiholeRequest(
+                method: "PUT",
+                path: "/api/domains/deny/exact/ads.example.test",
+                headers: [:],
+                body: putBody
+            )
+        )
+        XCTAssertEqual(http.sent.last?.method, "PUT")
+        XCTAssertEqual(
+            http.sent.last?.url.absoluteString,
+            "https://fixture.test/api/domains/deny/exact/ads.example.test"
+        )
+        XCTAssertEqual(http.sent.last?.body, putBody)
     }
 
     func testAnUntrustedPiStaysInPlainWords() async throws {
@@ -88,6 +104,10 @@ private final class QueuedLiveHTTP: LiveHTTPSending, @unchecked Sendable {
         remember("POST", url, headers, body)
     }
 
+    func put(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse {
+        remember("PUT", url, headers, body)
+    }
+
     func delete(_ url: URL, headers: [String: String]) async throws -> LiveHTTPResponse {
         remember("DELETE", url, headers, nil)
     }
@@ -111,6 +131,10 @@ private struct FailingLiveHTTP: LiveHTTPSending {
     }
 
     func post(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse {
+        throw LiveHTTPProblem.untrusted
+    }
+
+    func put(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse {
         throw LiveHTTPProblem.untrusted
     }
 

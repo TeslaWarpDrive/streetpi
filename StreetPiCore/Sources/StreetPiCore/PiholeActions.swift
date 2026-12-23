@@ -4,7 +4,8 @@ import Foundation
 public enum PiholeActionRoute {
     public static func callsTheAPI(_ action: HouseholdAction) -> Bool {
         switch action {
-        case .pauseAdBlocking, .resumeAdBlocking, .blockDomain, .allowDomain, .updateBlockLists:
+        case .pauseAdBlocking, .resumeAdBlocking, .blockDomain, .allowDomain, .updateBlockLists,
+             .homeWrite:
             true
         case .refresh, .signOutOfAdBlocker:
             false
@@ -33,6 +34,8 @@ public enum PiholeActions {
             case .allowDomain(let raw):
                 _ = try await client.allow(domain: raw)
                 return await domainReceipt(raw, denied: false, client: client)
+            case .homeWrite(let write):
+                return try await PiholeHomeActions.perform(write, client: client)
             case .updateBlockLists:
                 let before = try await client.gravityMark()
                 try Task.checkCancellation()
