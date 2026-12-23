@@ -517,6 +517,26 @@ final class TabClearanceTests: ClearanceCase {
         let own = (controller as? UISplitViewController).map { [$0] } ?? []
         return own + controller.children.flatMap { splitControllers(in: $0) }
     }
+
+    func testNarrowHomeTitleBreaksAfterSlash() throws {
+        let window = host(
+            page: .home, scale: .default, config: ClearancePhone.smallPhone.config,
+            status: .notSetUp(), snapshot: .emptyFixture
+        )
+        defer { window.isHidden = true }
+        let label = try XCTUnwrap(labels(in: window).first {
+            $0.accessibilityIdentifier == "service-title" && $0.accessibilityLabel == "Internet/DNS"
+        })
+        XCTAssertEqual(label.attributedText?.string, "Internet/\nDNS")
+        let font = try XCTUnwrap(
+            label.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
+        )
+        let singleLine = ("Internet/DNS" as NSString).size(withAttributes: [.font: font])
+        XCTAssertGreaterThan(singleLine.width, label.bounds.width)
+        assertFullyDrawn(label)
+        XCTAssertLessThanOrEqual(label.bounds.height, ceil(font.lineHeight * 2) + 1)
+    }
+
     func testStreamingTitleStaysWhole() {
         for scale in SnapshotScale.allCases {
             let window = host(page: .home, scale: scale, config: ClearancePhone.smallPhone.config)
