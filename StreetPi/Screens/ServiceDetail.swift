@@ -17,10 +17,9 @@ struct ServiceDetail: View {
         let report = readings.report(service)
         ControlScreen(wide: wide) {
             KickerLabel(text: service.section.rawValue)
-            Label(service.rawValue, systemImage: service.symbol)
+            ServiceLabel(title: service.rawValue, symbol: service.symbol)
                 .font(.system(.title, design: .rounded).bold())
                 .foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(service.purpose)
                 .foregroundStyle(palette.secondary)
@@ -95,10 +94,9 @@ struct ServiceDetail: View {
 
     private func destination(_ path: HomeDestination, title: String, symbol: String) -> some View {
         NavigationLink(value: path) {
-            Label(title, systemImage: symbol)
+            ServiceLabel(title: title, symbol: symbol)
                 .font(.headline)
                 .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(palette.accent)
                 .controlPlate(theme: .house)
         }

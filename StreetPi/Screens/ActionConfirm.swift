@@ -7,6 +7,8 @@ struct ActionConfirm: View {
     var onCancel: () -> Void
     var onConfirm: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var confirmation: Confirmation {
         ActionPolicy.confirmation(for: action)
     }
@@ -44,27 +46,37 @@ struct ActionConfirm: View {
                     .padding(Rhythm.line)
             }
         }
-        .padding(Rhythm.block)
+        .padding(.vertical, Rhythm.block)
+        .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? Rhythm.line : Rhythm.block)
         .frame(maxWidth: 480)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(theme.hairline, lineWidth: 1)
         }
-        .padding(Rhythm.page)
+        .padding(.vertical, Rhythm.page)
+        .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? Rhythm.line : Rhythm.page)
     }
 
     private var words: some View {
-        VStack(alignment: .leading, spacing: Rhythm.line) {
+        let explanation = confirmation.explanation ?? ""
+        return VStack(alignment: .leading, spacing: Rhythm.line) {
             Text("Before this changes")
                 .font(.system(.title2, design: .rounded))
                 .foregroundStyle(theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(confirmation.explanation ?? "")
-                .font(.body)
-                .foregroundStyle(theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if dynamicTypeSize.isAccessibilitySize {
+                // LargeTypeLabel uses LargeTypeWrap with the actual body font and line width.
+                LargeTypeLabel(text: explanation, monospaced: false, style: .body, color: theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(explanation)
+            } else {
+                Text(explanation)
+                    .font(.body)
+                    .foregroundStyle(theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

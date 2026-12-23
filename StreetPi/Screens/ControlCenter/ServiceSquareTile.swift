@@ -82,7 +82,7 @@ struct ServiceSquareTile: View {
     }
 }
 
-/// A title that stays whole. Narrow columns wrap on character boundaries, never with a hyphen.
+/// Narrow tiles break after a slash, then by character if a word still cannot fit.
 struct UnbrokenTitle: UIViewRepresentable {
     var text: String
     var color: Color
@@ -127,16 +127,31 @@ struct UnbrokenTitle: UIViewRepresentable {
         )
         let full = (text as NSString).size(withAttributes: [.font: font])
         let limit = proposal.width ?? full.width
-        if limit >= full.width - 0.5 {
+        if limit >= full.width {
             return CGSize(width: ceil(full.width), height: ceil(max(full.height, font.lineHeight)))
         }
-        let fitted = (text as NSString).boundingRect(
+        let title = Self.attributedTitle(text, font: font, width: limit, ink: uiView.ink, alignment: alignment)
+        let fitted = title.boundingRect(
             with: CGSize(width: limit, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font],
             context: nil
         ).size
         return CGSize(width: ceil(limit), height: ceil(max(fitted.height, font.lineHeight)))
+    }
+
+    /// Measure and draw the same lines. Character wrapping alone can strand the S in Internet/DNS.
+    fileprivate static func attributedTitle(
+        _ text: String, font: UIFont, width: CGFloat, ink: UIColor, alignment: NSTextAlignment
+    ) -> NSAttributedString {
+        let split = text.contains("/") && (text as NSString).size(withAttributes: [.font: font]).width > width
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.hyphenationFactor = 0
+        paragraph.lineBreakMode = .byCharWrapping
+        paragraph.alignment = alignment
+        return NSAttributedString(
+            string: split ? text.replacingOccurrences(of: "/", with: "/\n") : text,
+            attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
+        )
     }
 
     /// One line at the text style when it fits. A narrow default-size tile scales the
@@ -189,17 +204,8 @@ final class WholeTitleLabel: UILabel {
         if stamp == next { return }
         stamp = next
         textAlignment = textAlign
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.hyphenationFactor = 0
-        paragraph.lineBreakMode = .byCharWrapping
-        paragraph.alignment = textAlign
-        attributedText = NSAttributedString(
-            string: source,
-            attributes: [
-                .font: font,
-                .foregroundColor: ink,
-                .paragraphStyle: paragraph,
-            ]
+        attributedText = UnbrokenTitle.attributedTitle(
+            source, font: font, width: width, ink: ink, alignment: textAlign
         )
         accessibilityLabel = source
     }

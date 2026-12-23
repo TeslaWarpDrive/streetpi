@@ -51,6 +51,7 @@ struct GroupDashboard: View {
     var wide: Bool
 
     @Environment(\.afterglowPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ScrollView {
@@ -58,12 +59,14 @@ struct GroupDashboard: View {
                 header
                     .reportsLayout("room-header")
                 if !relatedServices.isEmpty {
-                    AfterglowTileGrid(spacing: Rhythm.line, minimumColumnWidth: 180, maximumColumns: 3) {
+                    AfterglowTileGrid(
+                        spacing: Rhythm.line, minimumColumnWidth: 180,
+                        maximumColumns: dynamicTypeSize.isAccessibilitySize ? 1 : 3
+                    ) {
                         ForEach(relatedServices) { service in
                             NavigationLink(value: HomeDestination.service(service)) {
-                                Label(service.rawValue, systemImage: service.symbol)
+                                ServiceLabel(title: service.rawValue, symbol: service.symbol)
                                     .font(.headline)
-                                    .fixedSize(horizontal: false, vertical: true)
                                     .foregroundStyle(palette.accent)
                                     .controlPlate(theme: theme)
                             }
