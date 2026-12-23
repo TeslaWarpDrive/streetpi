@@ -156,7 +156,14 @@ private enum AwayStatusBuilder {
         for index in tiles.indices {
             tiles[index] = adjusted(tiles[index], report: report)
         }
-        return HouseStatusBoard(tiles: tiles, services: board.services, isMissing: false)
+        // Mailbox boards drop history, so a failed backup has to live on the service itself.
+        var services = board.services
+        if report.backup?.ok == false {
+            for index in services.indices where StatusNames.same(services[index].name, StatusPageCopy.backupMonitor) {
+                services[index].state = .notResponding
+            }
+        }
+        return HouseStatusBoard(tiles: tiles, services: services, isMissing: false)
     }
 
     private static func section(for name: String) -> String {

@@ -97,6 +97,20 @@ final class ServiceReportTests: XCTestCase {
         XCTAssertNil(report.streamingAdvice)
     }
 
+    func testFailedMailboxBackupIsDownWithoutMailboxHistory() throws {
+        var latest = try FixtureBook.away(named: "away-live")
+        latest.backup?.ok = false
+        let board = try XCTUnwrap(AwayBoard.make(latest: latest, history: nil).status)
+        XCTAssertNil(board.history)
+        let backup = try XCTUnwrap(board.services.first { $0.name == StatusPageCopy.backupMonitor })
+        XCTAssertEqual(backup.state, .notResponding)
+        let report = ServiceReport(.backup, board: board, now: now, mailbox: true)
+        XCTAssertEqual(report.checks.first?.state, .notResponding)
+        XCTAssertEqual(report.checks.first?.word, "Down")
+        XCTAssertEqual(report.summary, "1 down")
+        XCTAssertNil(report.checks.first?.beat)
+    }
+
     func testPageAccessIsRestrictedToFixedHTTPSDestinationsAndLiveRoutes() throws {
         XCTAssertEqual(PiService.allCases.filter { $0.webPage != nil }, [.streams, .proxy, .metadata, .site, .letters])
         for service in PiService.allCases {
