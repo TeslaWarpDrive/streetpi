@@ -74,8 +74,8 @@ final class DomainRuleOfferTests: XCTestCase {
             XCTAssertFalse(line.localizedCaseInsensitiveContains("port forward"), service.rawValue)
             XCTAssertFalse(line.localizedCaseInsensitiveContains("workaround"), service.rawValue)
         }
-        XCTAssertTrue(PiService.kuma.missingControl.contains("cannot pause"))
-        XCTAssertTrue(PiService.backup.missingControl.contains("cannot start"))
+        XCTAssertTrue(PiService.kuma.missingControl.contains("house control"))
+        XCTAssertTrue(PiService.backup.missingControl.contains("house control"))
         XCTAssertTrue(PiService.piHole.missingControl.contains("live gateway"))
         XCTAssertTrue(PiService.assistant.missingControl.contains("HTTP"))
     }

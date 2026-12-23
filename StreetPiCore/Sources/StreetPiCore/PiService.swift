@@ -71,15 +71,15 @@ public enum PiService: String, CaseIterable, Identifiable, Sendable {
                 + "At home or through the live gateway, it can also turn rules on or off, remove rules, "
                 + "and edit lists, groups and client records. Local names need permission from Pi-hole."
         case .unbound:
-            "This phone can check Unbound. It cannot restart the resolver."
+            "Restarting Unbound needs house control. Resolver settings stay on the Pi."
         case .address:
-            "This phone can check the public address. It cannot change DuckDNS or the updater."
+            "This phone can check the public address. It cannot change DuckDNS settings."
         case .netdata:
             "This phone can read Netdata. It cannot change alerts, charts, or settings."
         case .kuma:
-            "This phone can read the status page. It cannot pause a monitor or start a new check."
+            "Read Kuma fetches results. Pausing, resuming or running one check needs house control."
         case .backup:
-            "This phone can read the backup check-in. It cannot start a backup."
+            "Starting the weekly job needs house control. This phone cannot restore a backup."
         case .streams:
             "This phone can check AIOStreams. It cannot change sources, sorting, or filters."
         case .proxy:
@@ -90,11 +90,11 @@ public enum PiService: String, CaseIterable, Identifiable, Sendable {
             "The house dashboard uses HTTP. Pi Stats won’t send a login over that connection, "
                 + "and it cannot control devices from this page."
         case .homeKit:
-            "This phone can check the bridges. It cannot pair an accessory or restart a bridge."
+            "This phone can check the bridges. It cannot pair an accessory."
         case .matter:
-            "This phone can check Matter Server. It cannot pair a device or restart the server."
+            "This phone can check Matter Server. It cannot pair a device."
         case .rustDesk:
-            "This phone can check the ID server and the relay. It cannot restart either one."
+            "This phone can check the ID server and the relay. It cannot change remote access settings."
         case .site:
             "This phone can open the family site. It cannot change the site."
         case .letters:

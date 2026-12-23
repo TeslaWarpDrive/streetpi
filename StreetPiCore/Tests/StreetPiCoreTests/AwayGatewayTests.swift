@@ -118,6 +118,14 @@ final class AwayGatewayTests: XCTestCase {
         calls.formUnion(NetdataAPI.routes.map { "\($0.method) /netdata\($0.path)" })
         calls.insert("\(StatusPageAPI.route.method) /kuma\(StatusPageAPI.route.path)")
         calls.insert("\(StatusPageAPI.heartbeatRoute.method) /kuma\(StatusPageAPI.heartbeatRoute.path)")
+        let actions = PiService.allCases.flatMap { HouseControl.actions(for: $0) }
+        let monitorActions = HouseMonitor.catalog.flatMap { monitor in
+            MonitorOperation.allCases.map { HouseControl.monitor(monitor, $0) }
+        }
+        for action in actions + monitorActions {
+            calls.insert("GET " + action.statePath)
+            calls.insert("POST " + action.writePath)
+        }
         calls.insert("GET /healthz")
         return calls
     }

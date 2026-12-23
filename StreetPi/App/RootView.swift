@@ -2,6 +2,9 @@ import SwiftUI
 import StreetPiCore
 
 struct RootView: View {
+    @State private var connections = SecureConnections(
+        store: LiveGate.usesFixtures ? MemorySecretStore() : KeychainSecretStore()
+    )
     @State var clock: Date
     @State var screen: HouseScreen
     @State var receiptRevision = 0
@@ -168,6 +171,7 @@ struct RootView: View {
             awayLive: isAwayLive,
             gatewayForm: gatewayForm
         )
+        .environment(connections)
         .modifier(AwayKeyNotice(rejected: awayKeyRejected, section: section, hasAwayCard: awayStatus != nil))
         .task(id: actionNotice) {
             guard let notice = actionNotice, !notice.failed, !notice.pending else { return }
@@ -585,10 +589,13 @@ private extension RootView {
         }
         sending = true
         defer { sending = false }
-        if before == .wait {
-            if await heldAfterFaceID(action) { return }
-        }
+        let faceID: FaceIDPrompt = before == .wait ? await promptForAction(action) : .notAsked
+        let step = ActionPolicy.confirmStep(action, mode: mode, faceID: faceID)
+        if step == .refuse { noteRefusedAction() }
+        guard step == .allow else { return }
         switch action {
+        case .houseControl(let control):
+            await performHouseControl(control, identity: identity, faceID: faceID, connections: connections)
         case .signOutOfAdBlocker:
             store(currentAccess.reduce(.signOut))
             dnsSession.signedIn = false
@@ -633,14 +640,11 @@ private extension RootView {
     }
 
     /// Face ID, then the road again. Cancel and failure do not send. A mailbox clears pending.
-    private func heldAfterFaceID(_ action: HouseholdAction) async -> Bool {
+    private func promptForAction(_ action: HouseholdAction) async -> FaceIDPrompt {
         let policy = ActionPolicy.confirmation(for: action)
         let reason = policy.explanation ?? "Confirm this change."
         let prompted = await FaceIDGate.prompt(reason: reason)
-        let faceID: FaceIDPrompt = pending == action ? prompted : .cancelled
-        let step = ActionPolicy.confirmStep(action, mode: mode, faceID: faceID)
-        if step == .refuse { noteRefusedAction() }
-        return step != .allow
+        return pending == action ? prompted : .cancelled
     }
 
     func saveStatusPage(address: String, slug: String) {

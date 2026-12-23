@@ -58,7 +58,7 @@ public enum ConnectionMode: Sendable, Equatable {
         case .awayMailbox:
             return AwayGate.allows(action)
         case .offline:
-            return !PiholeActionRoute.callsTheAPI(action)
+            return action == .refresh || action == .signOutOfAdBlocker
         case .home, .awayLive:
             return true
         }

@@ -12,6 +12,21 @@ extension DesignSnapshotTests {
         }
     }
 
+    func testPreparedHouseControls() throws {
+        let connections = SecureConnections(store: MemorySecretStore())
+        try connections.save(.houseControl, address: "https://fixture.test", credential: "fake-for-tests")
+        for page in [PiService.kuma, .backup, .proxy, .piHole] {
+            assertHomeDetail(
+                .service(page), name: "control-\(page.rawValue)", board: StatusPageFixture.previewBoard(),
+                connections: connections
+            )
+        }
+        assertMatrix(
+            section: .home, screen: .ready(.healthyFixture), testName: "confirm-house-restart",
+            pending: .houseControl(.restartContainer(.updater))
+        )
+    }
+
     func testServiceTroubleAndReadOnlyStates() throws {
         let document = StatusPageFixture.previewDocument()
         let monitor = try XCTUnwrap(document.sections.flatMap(\.monitors).first { $0.name == "AIOStreams (public)" })

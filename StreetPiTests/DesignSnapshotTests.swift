@@ -34,7 +34,8 @@ final class DesignSnapshotTests: XCTestCase {
         _ destination: HomeDestination, name: String, board: HouseStatusBoard,
         desk: DNSDesk = .houseFixture,
         problem: PiholeProblem? = nil,
-        away: AwayStatus? = nil
+        away: AwayStatus? = nil,
+        connections: SecureConnections? = nil
     ) {
         for size in SnapshotScale.allCases {
             for device in SnapshotDevice.allCases {
@@ -43,6 +44,7 @@ final class DesignSnapshotTests: XCTestCase {
                     onSection: { _ in }, desk: desk, dnsProblem: problem,
                     statusBoard: board, awayStatus: away, initialHomePath: [destination]
                 )
+                .environment(connections)
                 .preferredColorScheme(.dark)
                 .environment(\.colorScheme, .dark)
                 .environment(\.dynamicTypeSize, size.dynamicType)

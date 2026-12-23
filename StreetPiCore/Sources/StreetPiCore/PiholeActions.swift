@@ -7,7 +7,7 @@ public enum PiholeActionRoute {
         case .pauseAdBlocking, .resumeAdBlocking, .blockDomain, .allowDomain, .updateBlockLists,
              .homeWrite:
             true
-        case .refresh, .signOutOfAdBlocker:
+        case .refresh, .signOutOfAdBlocker, .houseControl:
             false
         }
     }
@@ -40,7 +40,7 @@ public enum PiholeActions {
                 return try await PiholeHomeActions.perform(write, client: client, awayGravity: awayGravity)
             case .updateBlockLists:
                 return try await updateLists(client: client, awayGravity: awayGravity)
-            case .refresh, .signOutOfAdBlocker:
+            case .refresh, .signOutOfAdBlocker, .houseControl:
                 break
             }
         } catch PiholeProblem.offline, PiholeProblem.notUnderstood {

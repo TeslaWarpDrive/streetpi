@@ -25,6 +25,7 @@ struct ServiceDetail: View {
             Text(service.purpose)
                 .foregroundStyle(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            HouseControlPanel(service: service, readings: readings, onAction: onAction)
             ServiceMissingControl(service: service)
             if service == .piHole {
                 ServiceBlocker(

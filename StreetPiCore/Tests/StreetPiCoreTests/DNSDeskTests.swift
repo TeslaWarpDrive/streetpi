@@ -138,8 +138,12 @@ final class DNSDeskTests: XCTestCase {
         XCTAssertFalse(PauseLength.presets.contains { $0.title.localizedCaseInsensitiveContains("until") })
     }
 
-    func testThereIsNoPiSideAsk() {
-        XCTAssertTrue(PiSideAsk.changes.isEmpty)
+    func testHouseControlIsSeparateFromPiHoleManagement() {
+        XCTAssertTrue(PiSideAsk.changes.contains { $0.contains("HTTPS house control") })
+        let restart = HouseControl.restartService(.pihole)
+        XCTAssertEqual(restart.writePath, "/house-control/services/pihole/restart")
+        XCTAssertFalse(DNSAPI.recognizes(method: "POST", path: restart.writePath))
+        XCTAssertFalse(PiholeActionRoute.callsTheAPI(.houseControl(restart)))
         XCTAssertFalse(DNSDesk.houseFixture.textLogFileEnabled)
         XCTAssertFalse(DNSDesk.houseFixture.queries.isEmpty)
     }
@@ -180,6 +184,9 @@ final class DNSDeskTests: XCTestCase {
             "/api/action/flush",
             "/api/teleporter",
             "Restart DNS",
+            "/api/action/reload",
+            "/api/config/dns/queryLogging/true",
+            "/api/config/dns/queryLogging/false",
         ]
         var hits: [String] = []
         for folder in ["StreetPi", "StreetPiCore/Sources"] {

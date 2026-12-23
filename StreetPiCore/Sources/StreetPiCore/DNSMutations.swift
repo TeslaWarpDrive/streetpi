@@ -16,7 +16,7 @@ extension DNSDesk {
             copy.listsUpdatedAt = .streetFixtureNow
         case .homeWrite(let write):
             copy.applyHome(write)
-        case .refresh, .signOutOfAdBlocker:
+        case .refresh, .signOutOfAdBlocker, .houseControl:
             break
         }
         return copy
