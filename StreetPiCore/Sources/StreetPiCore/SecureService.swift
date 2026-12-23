@@ -38,7 +38,8 @@ public struct SecureEndpoint: Sendable, Equatable, CustomStringConvertible, Cust
               parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
               parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/",
               !address.contains("%"), !address.contains("\\"), !address.contains(where: \.isWhitespace),
-              !address.hasSuffix(":"), (1...65535).contains(parts.port ?? 443),
+              !address.hasSuffix(":"), !address.hasSuffix(":/"),
+              parts.rangeOfPort == nil || (1...65535).contains(parts.port ?? 0),
               !credential.isEmpty, credential.utf8.allSatisfy({ (33...126).contains($0) })
         else { return nil }
         parts.scheme = "https"

@@ -175,7 +175,9 @@ public actor PiholeClient {
         try await domainRule(named: named, denied: denied, exact: true)
     }
 
-    public func domainRule(named: String, denied: Bool, exact: Bool) async throws -> DNSDomainRule? {
+    public func domainRule(
+        named: String, denied: Bool, exact: Bool, forEdit: Bool = false
+    ) async throws -> DNSDomainRule? {
         guard let path = PiholeHomeWrites.readRule(named: named, denied: denied, exact: exact) else {
             throw PiholeProblem.invalidDomain
         }
@@ -184,7 +186,13 @@ public actor PiholeClient {
             missingOK: true
         )
         if response.status == 404 { return nil }
-        return try PiholeDecode.exactRule(from: response.body)
+        guard let rule = try PiholeDecode.exactRule(from: response.body, denied: denied, forEdit: forEdit) else {
+            return nil
+        }
+        guard PiholeHomeWrites.readRule(named: rule.name, denied: rule.denied, exact: rule.exact) == path else {
+            throw PiholeProblem.notUnderstood
+        }
+        return rule
     }
 
     public func queryLogging() async throws -> Bool {
@@ -226,6 +234,28 @@ public actor PiholeClient {
 
     public func lists() async throws -> [DNSListRow] {
         try PiholeDecode.lists(from: try await get("/api/lists"))
+    }
+
+    // Display rows have fallback names and states. A write needs the actual fields from Pi-hole.
+    func managedLists() async throws -> [ManagedList] {
+        struct Reply: Decodable { let lists: [ManagedList] }
+        return try await managementRead("/api/lists", as: Reply.self).lists
+    }
+
+    func managedGroups() async throws -> [ManagedGroup] {
+        struct Reply: Decodable { let groups: [ManagedGroup] }
+        return try await managementRead("/api/groups", as: Reply.self).groups
+    }
+
+    func managedClients() async throws -> [ManagedClient] {
+        struct Reply: Decodable { let clients: [ManagedClient] }
+        return try await managementRead("/api/clients", as: Reply.self).clients
+    }
+
+    private func managementRead<Value: Decodable>(_ path: String, as type: Value.Type) async throws -> Value {
+        let data = try await get(path)
+        guard let value = try? JSONDecoder().decode(type, from: data) else { throw PiholeProblem.notUnderstood }
+        return value
     }
 
     public func hosts() async throws -> [NamedRow] {

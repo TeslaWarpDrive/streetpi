@@ -53,12 +53,14 @@ enum PiholeHomeActions {
                 ListChange(address: address, kind: "block", present: true, enabled: enabled),
                 client: client, awayGravity: awayGravity
             ) {
-                let current = try await client.lists().first { $0.address == address && $0.kind == "block" }
+                guard let current = try await client.managedLists().first(where: {
+                    $0.address == address && $0.type == "block"
+                }), let groups = current.groups else { throw PiholeProblem.notUnderstood }
                 return PiholeHomeWrites.setBlockList(
                     address: address,
                     enabled: enabled,
-                    comment: current?.comment,
-                    groups: current?.groups ?? [0]
+                    comment: current.comment,
+                    groups: groups
                 )
             }
         case .addAllowList(let address):
@@ -80,12 +82,14 @@ enum PiholeHomeActions {
                 ListChange(address: address, kind: "allow", present: true, enabled: enabled),
                 client: client, awayGravity: awayGravity
             ) {
-                let current = try await client.lists().first { $0.address == address && $0.kind == "allow" }
+                guard let current = try await client.managedLists().first(where: {
+                    $0.address == address && $0.type == "allow"
+                }), let groups = current.groups else { throw PiholeProblem.notUnderstood }
                 return PiholeHomeWrites.setAllowList(
                     address: address,
                     enabled: enabled,
-                    comment: current?.comment,
-                    groups: current?.groups ?? [0]
+                    comment: current.comment,
+                    groups: groups
                 )
             }
         default:
@@ -105,8 +109,9 @@ enum PiholeHomeActions {
             }
         case .setGroup(let name, let enabled):
             return try await changeGroup(name, present: true, enabled: enabled, client: client) {
-                let current = try await client.groupRecords().first { $0.name == name }
-                return PiholeHomeWrites.setGroup(named: name, enabled: enabled, comment: current?.comment)
+                guard let current = try await client.managedGroups().first(where: { $0.name == name })
+                else { throw PiholeProblem.notUnderstood }
+                return PiholeHomeWrites.setGroup(named: name, enabled: enabled, comment: current.comment)
             }
         default:
             throw PiholeProblem.notUnderstood
@@ -125,12 +130,9 @@ enum PiholeHomeActions {
             }
         case .setClientComment(let name, let comment):
             return try await changeClient(name, present: true, comment: comment, client: client) {
-                let current = try await client.clientRecords().first { $0.client == name }
-                return PiholeHomeWrites.setClientComment(
-                    named: name,
-                    comment: comment,
-                    groups: current?.groups ?? [0]
-                )
+                guard let groups = try await client.managedClients().first(where: { $0.client == name })?.groups
+                else { throw PiholeProblem.notUnderstood }
+                return PiholeHomeWrites.setClientComment(named: name, comment: comment, groups: groups)
             }
         default:
             throw PiholeProblem.notUnderstood
@@ -181,7 +183,8 @@ enum PiholeHomeActions {
             detail: "Pi-hole no longer lists \(name).",
             domainName: name,
             domainDetail: "Removed",
-            domainExact: exact
+            domainExact: exact,
+            domainDenied: denied
         )
     }
 
@@ -191,8 +194,8 @@ enum PiholeHomeActions {
         guard let name = PiholeHomeWrites.ruleName(raw, exact: exact) else {
             throw PiholeProblem.invalidDomain
         }
-        let current = try await client.domainRule(named: name, denied: denied, exact: exact)
-        guard let current, current.exact == exact else { return PiholeActions.unconfirmed }
+        guard let current = try await client.domainRule(named: name, denied: denied, exact: exact, forEdit: true)
+        else { return PiholeActions.unconfirmed }
         guard let request = PiholeHomeWrites.setRule(
             named: name,
             denied: denied,
@@ -202,7 +205,6 @@ enum PiholeHomeActions {
         ) else { throw PiholeProblem.invalidDomain }
         try await client.sendHome(request)
         guard let fresh = try await client.domainRule(named: name, denied: denied, exact: exact),
-              fresh.exact == exact,
               fresh.enabled == enabled
         else { return PiholeActions.unconfirmed }
         let word = denied ? "Blocked" : "Allowed"
@@ -224,8 +226,8 @@ enum PiholeHomeActions {
     ) async throws -> ActionReceipt {
         guard let built = try await request() else { throw PiholeProblem.notUnderstood }
         try await client.sendHome(built)
-        let lists = try await client.lists()
-        let match = lists.first { $0.address == change.address && $0.kind == change.kind }
+        let lists = try await client.managedLists()
+        let match = lists.first { $0.address == change.address && $0.type == change.kind }
         if change.present {
             guard let match, change.enabled == nil || match.enabled == change.enabled else {
                 return PiholeActions.unconfirmed
@@ -254,7 +256,7 @@ enum PiholeHomeActions {
     ) async throws -> ActionReceipt {
         guard let built = try await request() else { throw PiholeProblem.invalidDraft }
         try await client.sendHome(built)
-        let groups = try await client.groupRecords()
+        let groups = try await client.managedGroups()
         let match = groups.first { $0.name == name }
         if present {
             guard let match, enabled == nil || match.enabled == enabled else {
@@ -275,13 +277,13 @@ enum PiholeHomeActions {
     ) async throws -> ActionReceipt {
         guard let built = try await request() else { throw PiholeProblem.invalidDraft }
         try await client.sendHome(built)
-        let records = try await client.clientRecords()
+        let records = try await client.managedClients()
         let match = records.first { $0.client == name }
         if present {
             guard let match else { return PiholeActions.unconfirmed }
             if let comment {
                 let wanted = comment.trimmingCharacters(in: .whitespacesAndNewlines)
-                let got = match.comment ?? ""
+                let got = match.comment?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 guard got == wanted else { return PiholeActions.unconfirmed }
             }
         } else if match != nil {
@@ -315,7 +317,8 @@ enum PiholeHomeActions {
         detail: String,
         domainName: String? = nil,
         domainDetail: String? = nil,
-        domainExact: Bool? = nil
+        domainExact: Bool? = nil,
+        domainDenied: Bool? = nil
     ) -> ActionReceipt {
         ActionReceipt(
             title: title,
@@ -323,9 +326,30 @@ enum PiholeHomeActions {
             domainName: domainName,
             domainDetail: domainDetail,
             domainExact: domainExact,
+            domainDenied: domainDenied,
             reloadsDesk: true
         )
     }
+}
+
+struct ManagedList: Decodable {
+    let address: String
+    let type: String
+    let enabled: Bool
+    let comment: String?
+    let groups: [Int]?
+}
+
+struct ManagedGroup: Decodable {
+    let name: String
+    let enabled: Bool
+    let comment: String?
+}
+
+struct ManagedClient: Decodable {
+    let client: String
+    let comment: String?
+    let groups: [Int]?
 }
 
 private struct ListChange {

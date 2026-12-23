@@ -73,7 +73,8 @@ public struct HouseControlClient: Sendable {
                 guard !Task.isCancelled, await current(),
                       SecureService.houseControl.load(from: store) == endpoint else { return .unconfirmed }
                 if (try? await verify(action, before: before, at: endpoint)) == true {
-                    guard !Task.isCancelled, await current() else { return .unconfirmed }
+                    guard !Task.isCancelled, await current(),
+                          SecureService.houseControl.load(from: store) == endpoint else { return .unconfirmed }
                     return .verified
                 }
             }
@@ -137,14 +138,15 @@ public struct HouseControlClient: Sendable {
         switch action {
         case .monitor(_, .pause): return state.paused == true
         case .monitor(_, .resume): return state.paused == false
-        case .monitor(_, .forceCheck): break
+        case .monitor(_, .forceCheck): guard state.paused != nil else { return false }
         case .startBackup: guard state.running == false else { return false }
         case .restartContainer, .restartService: guard state.running == true else { return false }
         }
 
         switch action {
         case .restartService(.pihole):
-            let reply = try await pi.send(PiholeRequest(method: "GET", path: "/api/info/login"))
+            let request = PiholeRequest(method: "GET", path: "/api/info/login", headers: [:], body: nil)
+            let reply = try await pi.send(request)
             return reply.status == 200 && PiholeDecode.loginProbe(from: reply.body) == .answering
         case .restartService(.netdata):
             for path in ["/api/v1/info", "/api/v2/info"] {

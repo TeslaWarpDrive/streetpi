@@ -56,6 +56,11 @@ final class HomeWriteTests: XCTestCase {
         XCTAssertEqual(receipt.title, "Exact rule removed.")
         XCTAssertFalse(receipt.pending)
         XCTAssertEqual(receipt.domainDetail, "Removed")
+        let opposite = DNSDomainRule(id: "allow", name: "ads.example.test", denied: false, exact: true, enabled: true)
+        var desk = DNSDesk.houseFixture
+        desk.domainRules.append(opposite)
+        let remaining = desk.adopting(receipt).domainRules.filter { $0.name == opposite.name }
+        XCTAssertEqual(remaining, [opposite])
         XCTAssertEqual(
             transport.sent.map { "\($0.method) \($0.path)" },
             [
@@ -64,6 +69,71 @@ final class HomeWriteTests: XCTestCase {
                 "GET /api/domains/deny/exact/ads.example.test",
             ]
         )
+    }
+
+    func testRuleToggleNeedsTheRequestedRuleAndAnExplicitState() async throws {
+        let action = HouseholdAction.homeWrite(
+            .setRule(named: "ads.example.test", denied: true, exact: true, enabled: true)
+        )
+        let original = ScriptedPiholeTransport.Step.json(200, """
+        {"domains":[{"domain":"ads.example.test","type":"deny","kind":"exact","enabled":false,"groups":[]}]}
+        """)
+        let updated = #"{"domain":"ads.example.test","type":"deny","kind":"exact","enabled":true}"#
+        for row in [
+            #"{"domain":"other.example.test","enabled":true}"#,
+            #"{"domain":"ads.example.test","type":"allow","enabled":true}"#,
+            #"{"domain":"ads.example.test","type":"deny"}"#,
+            updated
+        ] {
+            let transport = ScriptedPiholeTransport(steps: [
+                .json(200, #"{"session":{"sid":"fixture","validity":1800}}"#),
+                original, .json(204, ""), .json(200, "{\"domains\":[\(row)]}")
+            ])
+            let receipt = try await PiholeActions.perform(action, client: client(transport))
+            XCTAssertEqual(receipt.pending, row != updated)
+            let body = try XCTUnwrap(transport.sent.first { $0.method == "PUT" }?.body)
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertEqual(fields["groups"] as? [Int], [])
+        }
+    }
+
+    func testMissingCurrentRecordsCannotSupplyFieldsForAnEdit() async throws {
+        let edits: [(HomeWrite, String)] = [
+            (.setRule(named: "ads.example.test", denied: true, exact: true, enabled: false),
+             #"{"domains":[{"domain":"other.example.test","enabled":true,"groups":[1]}]}"#),
+            (.setRule(named: "ads.example.test", denied: true, exact: true, enabled: false),
+             #"{"domains":[{"domain":"ads.example.test","enabled":true}]}"#),
+            (.setBlockList(address: "https://fixture.test/list", enabled: false), #"{"lists":[]}"#),
+            (.setAllowList(address: "https://fixture.test/list", enabled: true), #"{"lists":[]}"#),
+            (.setGroup(named: "Guests", enabled: true), #"{"groups":[]}"#),
+            (.setClientComment(named: "192.0.2.1", comment: "Desk"), #"{"clients":[]}"#)
+        ]
+        for (write, read) in edits {
+            let transport = ScriptedPiholeTransport(steps: [
+                .json(200, #"{"session":{"sid":"fixture","validity":1800}}"#), .json(200, read), .json(204, "")
+            ])
+            let receipt = try await PiholeActions.perform(.homeWrite(write), client: client(transport))
+            XCTAssertEqual(receipt, PiholeActions.unconfirmed)
+            XCTAssertEqual(transport.sent.map(\.method), ["POST", "GET"])
+        }
+    }
+
+    func testDisplayDefaultsAreNotWriteVerification() async throws {
+        let writes: [(HomeWrite, String)] = [
+            (.addGroup(named: "Guests"), #"{"groups":[{"name":"Guests"}]}"#),
+            (.removeClient(named: "192.0.2.1"), #"{"clients":[{}]}"#),
+            (.addBlockList(address: "https://fixture.test/list"),
+             #"{"lists":[{"address":"https://fixture.test/list"}]}"#)
+        ]
+        for (write, read) in writes {
+            let transport = ScriptedPiholeTransport(steps: [
+                .json(200, #"{"session":{"sid":"fixture","validity":1800}}"#), .json(204, ""), .json(200, read),
+                .json(200, #"{"gravity":{"last_update":100}}"#)
+            ])
+            let receipt = try await PiholeActions.perform(.homeWrite(write), client: client(transport))
+            XCTAssertEqual(receipt, PiholeActions.unconfirmed)
+            XCTAssertEqual(transport.sent.count, 3)
+        }
     }
 
     func testDisableRuleStaysUnconfirmedWhenTheReadStillShowsOn() async throws {

@@ -30,7 +30,7 @@ extension DNSDesk {
         }
         if let name = receipt.domainName, let detail = receipt.domainDetail {
             if detail == "Removed" {
-                copy.removeNamedRule(name, exact: receipt.domainExact)
+                copy.removeNamedRule(name, exact: receipt.domainExact, denied: receipt.domainDenied)
             } else {
                 // Block and Allow write an exact rule. A nil kind on that receipt is still exact.
                 copy.upsert(name, detail: detail, exact: receipt.domainExact ?? true)
@@ -77,9 +77,12 @@ extension DNSDesk {
         }
     }
 
-    private mutating func removeNamedRule(_ name: String, exact: Bool?) {
+    private mutating func removeNamedRule(_ name: String, exact: Bool?, denied: Bool?) {
         if let exact {
-            let kept = domainRules.filter { !matches($0, name: name, exact: exact) }
+            let kept = domainRules.filter { rule in
+                if let denied, rule.denied != denied { return true }
+                return !matches(rule, name: name, exact: exact)
+            }
             domainRules = kept
             domains = kept.map(\.row)
             return
@@ -113,8 +116,8 @@ extension DNSDesk {
 
     private mutating func applyRule(_ write: HomeWrite) {
         switch write {
-        case .removeRule(let name, _, let exact):
-            removeNamedRule(name, exact: exact)
+        case .removeRule(let name, let denied, let exact):
+            removeNamedRule(name, exact: exact, denied: denied)
         case .setRule(let name, let denied, let exact, let enabled):
             let word = denied ? "Blocked" : "Allowed"
             upsert(name, detail: enabled ? word : "\(word), off", exact: exact)

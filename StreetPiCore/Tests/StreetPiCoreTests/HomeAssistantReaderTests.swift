@@ -91,4 +91,15 @@ final class HomeAssistantReaderTests: XCTestCase {
         XCTAssertNil(wrong)
         XCTAssertEqual(transport.paths.last, "https://assistant.test/api/states/sensor.other")
     }
+
+    func testMalformedPortsCannotReplaceSavedSettings() throws {
+        let store = MemorySecretStore()
+        try save(store)
+        let service = SecureService.homeAssistant
+        let original = try XCTUnwrap(service.load(from: store))
+        for address in ["https://fixture.test:/", "https://fixture.test:99999999999999999999999"] {
+            XCTAssertThrowsError(try service.save(address: address, credential: "fake", in: store))
+            XCTAssertEqual(service.load(from: store), original)
+        }
+    }
 }

@@ -134,10 +134,26 @@ final class HouseControlTests: XCTestCase {
             XCTAssertEqual(result, dns ? .verified : .unconfirmed)
             XCTAssertEqual(pi.sent.map(\.path), ["/api/info/login"])
             XCTAssertEqual(pi.sent.first?.headers, [:])
+            XCTAssertNil(pi.sent.first?.body)
             let calls = await fixture.calls
             XCTAssertEqual(calls, ["POST /house-control/services/pihole/restart", "GET /house-control/services/pihole"])
         }
         let result = await run(.restartService(.pihole), try client(ControlFixture(states: [stopped])))
+        XCTAssertEqual(result, .unconfirmed)
+    }
+
+    func testCredentialRemovedDuringVerificationInvalidatesTheResult() async throws {
+        let store = try saved()
+        let fixture = ControlFixture(states: [running])
+        let client = HouseControlClient(
+            store: store, send: { request in
+                if !request.post { try store.delete(for: SecureService.houseControl.rawValue) }
+                return try await fixture.send(request)
+            },
+            kuma: ScriptedStatusPageTransport(steps: [page("Unbound")]), netdata: fixture,
+            pi: ScriptedPiholeTransport(steps: [])
+        )
+        let result = await run(.restartService(.kuma), client)
         XCTAssertEqual(result, .unconfirmed)
     }
 
@@ -231,5 +247,8 @@ final class HouseControlTests: XCTestCase {
             let result = await run(.monitor(monitor, .forceCheck), try self.client(control, steps: steps))
             XCTAssertEqual(result, next > 10 ? .verified : .unconfirmed)
         }
+        let missingState = try self.client(ControlFixture(states: ["{}"]), steps: [check, beat(10), check, beat(20)])
+        let unconfirmed = await run(.monitor(monitor, .forceCheck), missingState)
+        XCTAssertEqual(unconfirmed, .unconfirmed)
     }
 }

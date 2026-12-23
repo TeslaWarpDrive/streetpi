@@ -224,20 +224,25 @@ public enum PiholeDecode {
         }
     }
 
-    public static func exactRule(from data: Data) throws -> DNSDomainRule? {
+    public static func exactRule(from data: Data, denied: Bool = true, forEdit: Bool = false) throws -> DNSDomainRule? {
         let root = try object(data)
         guard let list = root["domains"] as? [[String: Any]] else { throw PiholeProblem.notUnderstood }
         guard let row = list.first else { return nil }
         let name = text(row["domain"]) ?? text(row["unicode"]) ?? ""
-        let type = text(row["type"]) ?? "deny"
+        let type = text(row["type"]) ?? (denied ? "deny" : "allow")
+        let kind = text(row["kind"]) ?? "exact"
+        let groups = row["groups"] as? [Int]
+        guard list.count == 1, !name.isEmpty, let enabled = row["enabled"] as? Bool,
+              ["allow", "deny"].contains(type), ["exact", "regex"].contains(kind),
+              !forEdit || groups != nil else { throw PiholeProblem.notUnderstood }
         return DNSDomainRule(
             id: name,
             name: name,
             denied: type == "deny",
-            exact: (text(row["kind"]) ?? "exact") == "exact",
-            enabled: (row["enabled"] as? Bool) ?? true,
-            comment: text(row["comment"]),
-            groups: ints(row["groups"])
+            exact: kind == "exact",
+            enabled: enabled,
+            comment: row["comment"] as? String,
+            groups: groups ?? [0]
         )
     }
 
