@@ -89,7 +89,7 @@ public actor PiholeClient {
         let rules = try JSONDecoder().decode(RuleList.self, from: data)
         return rules.domains.contains { rule in
             rule.enabled && (rule.kind ?? "exact") == "exact" && (rule.type ?? type) == type
-                && DomainName.normalized(rule.domain) == name
+                && (DomainName.normalized(rule.domain) == name || rule.unicode.flatMap(DomainName.normalized) == name)
         }
     }
 
@@ -489,6 +489,7 @@ public actor PiholeClient {
 private struct RuleList: Decodable {
     struct Rule: Decodable {
         let domain: String
+        let unicode: String?
         let enabled: Bool
         let kind: String?
         let type: String?

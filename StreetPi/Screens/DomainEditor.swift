@@ -3,7 +3,7 @@ import SwiftUI
 
 struct DomainEditor: View {
     var theme: StreetTheme
-    var rules: [NamedRow] = []
+    var rules: [DNSDomainRule] = []
     var onAction: (HouseholdAction) -> Void
 
     @Environment(\.dismiss) private var dismiss

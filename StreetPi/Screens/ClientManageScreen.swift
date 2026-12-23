@@ -53,6 +53,7 @@ struct ClientManageScreen: View {
                 line: "Use an address, a hardware address, or a name Pi-hole already knows.",
                 prompt: "192.0.2.20",
                 secondPrompt: "Living room",
+                requiredFields: .first,
                 theme: theme,
                 refusal: { name, _ in LocalNameDraft.clientRefusal(name) },
                 onSubmit: addClient
@@ -64,6 +65,7 @@ struct ClientManageScreen: View {
                 line: record.client,
                 prompt: "House",
                 secondPrompt: nil,
+                requiredFields: .none,
                 theme: theme,
                 onSubmit: { comment, _ in
                     onAction(.homeWrite(.setClientComment(named: record.client, comment: comment)))

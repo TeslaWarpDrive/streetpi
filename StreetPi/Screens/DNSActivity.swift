@@ -50,7 +50,7 @@ struct DNSLogScreen: View {
     var title: String
     var line: String
     var queries: [DNSQuery]
-    var rules: [NamedRow]
+    var rules: [DNSDomainRule]
     var emptyTitle: String
     var emptyDetail: String
     var offersWrites: Bool

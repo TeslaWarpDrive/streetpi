@@ -3,7 +3,7 @@ import SwiftUI
 
 struct DomainLogRow: View {
     var query: DNSQuery
-    var rules: [NamedRow]
+    var rules: [DNSDomainRule]
     var offersWrites: Bool
     var theme: StreetTheme
     var now: Date

@@ -227,7 +227,7 @@ enum PiholeHomeActions {
         guard let built = try await request() else { throw PiholeProblem.notUnderstood }
         try await client.sendHome(built)
         let lists = try await client.managedLists()
-        let match = lists.first { $0.address == change.address && $0.type == change.kind }
+        let match = lists.first(where: change.matches)
         if change.present {
             guard let match, change.enabled == nil || match.enabled == change.enabled else {
                 return PiholeActions.unconfirmed
@@ -238,6 +238,10 @@ enum PiholeHomeActions {
         try Task.checkCancellation()
         let gravity = try await PiholeActions.updateLists(client: client, awayGravity: awayGravity)
         guard let updatedAt = gravity.listsUpdatedAt else { return gravity }
+        if change.enabled == true {
+            guard let fresh = try await client.managedLists().first(where: change.matches),
+                  fresh.enabled, fresh.hasUsableCopy else { return PiholeActions.unconfirmed }
+        }
         let title = change.kind == "allow" ? "Allow lists updated." : "Block lists updated."
         return ActionReceipt(
             title: title,
@@ -338,6 +342,10 @@ struct ManagedList: Decodable {
     let enabled: Bool
     let comment: String?
     let groups: [Int]?
+    let status: Int?
+
+    // Updated, unchanged, or a failed download with the previous copy still in use.
+    var hasUsableCopy: Bool { status == 1 || status == 2 || status == 3 }
 }
 
 struct ManagedGroup: Decodable {
@@ -357,4 +365,8 @@ private struct ListChange {
     var kind: String
     var present: Bool
     var enabled: Bool?
+
+    func matches(_ list: ManagedList) -> Bool {
+        list.address == address && list.type == kind
+    }
 }

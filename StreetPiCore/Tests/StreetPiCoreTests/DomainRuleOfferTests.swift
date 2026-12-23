@@ -16,7 +16,9 @@ final class DomainRuleOfferTests: XCTestCase {
     }
 
     func testABlockedNameCanBeAllowedAndCannotBeBlockedAgain() throws {
-        let rules = [NamedRow(id: "ads", name: "ads.example.test", detail: "Blocked")]
+        let rules = [
+            DNSDomainRule(id: "ads", name: "ads.example.test", denied: true, exact: true, enabled: true)
+        ]
         let offer = try XCTUnwrap(DomainRuleOffer.decide(named: "Ads.Example.Test", rules: rules))
         XCTAssertEqual(offer.name, "ads.example.test")
         XCTAssertFalse(offer.canBlock)
@@ -28,7 +30,9 @@ final class DomainRuleOfferTests: XCTestCase {
     }
 
     func testAnAllowedNameHidesBlockBecauseAllowStillWins() throws {
-        let rules = [NamedRow(id: "news", name: "news.example.test", detail: "Allowed")]
+        let rules = [
+            DNSDomainRule(id: "news", name: "news.example.test", denied: false, exact: true, enabled: true)
+        ]
         let offer = try XCTUnwrap(DomainRuleOffer.decide(named: "news.example.test", rules: rules))
         XCTAssertFalse(offer.canBlock)
         XCTAssertFalse(offer.canAllow)
@@ -37,14 +41,32 @@ final class DomainRuleOfferTests: XCTestCase {
         XCTAssertFalse(offer.offersAllow(for: .blocked))
     }
 
-    func testAnOffRuleCannotBeTurnedBackOn() throws {
-        let denyOff = [NamedRow(id: "ads", name: "ads.example.test", detail: "Blocked, off")]
+    func testRegexRulesLeaveBothExactActionsAvailable() throws {
+        for enabled in [false, true] {
+            let name = "ads.example.test"
+            let rules = [
+                DNSDomainRule(id: "deny", name: name, denied: true, exact: false, enabled: enabled),
+                DNSDomainRule(id: "allow", name: name, denied: false, exact: false, enabled: enabled)
+            ]
+            let offer = try XCTUnwrap(DomainRuleOffer.decide(named: name, rules: rules))
+            XCTAssertTrue(offer.canBlock)
+            XCTAssertTrue(offer.canAllow)
+            XCTAssertNil(offer.note)
+        }
+    }
+
+    func testDisabledExactRuleStillPreventsAddingTheSameRule() throws {
+        let denyOff = [
+            DNSDomainRule(id: "ads", name: "ads.example.test", denied: true, exact: true, enabled: false)
+        ]
         let blocked = try XCTUnwrap(DomainRuleOffer.decide(named: "ads.example.test", rules: denyOff))
         XCTAssertFalse(blocked.canBlock)
         XCTAssertTrue(blocked.canAllow)
         XCTAssertTrue(blocked.note?.contains("is off") ?? false)
 
-        let allowOff = [NamedRow(id: "news", name: "news.example.test", detail: "Allowed, off")]
+        let allowOff = [
+            DNSDomainRule(id: "news", name: "news.example.test", denied: false, exact: true, enabled: false)
+        ]
         let allowed = try XCTUnwrap(DomainRuleOffer.decide(named: "news.example.test", rules: allowOff))
         XCTAssertTrue(allowed.canBlock)
         XCTAssertFalse(allowed.canAllow)
@@ -53,17 +75,17 @@ final class DomainRuleOfferTests: XCTestCase {
 
     func testHouseFixtureQueryLogOffers() throws {
         let desk = DNSDesk.houseFixture
-        let ads = try XCTUnwrap(DomainRuleOffer.decide(named: "ads.example.test", rules: desk.domains))
-        let news = try XCTUnwrap(DomainRuleOffer.decide(named: "news.example.test", rules: desk.domains))
-        let updates = try XCTUnwrap(DomainRuleOffer.decide(named: "updates.example.test", rules: desk.domains))
-        let tracker = try XCTUnwrap(DomainRuleOffer.decide(named: "tracker.example.test", rules: desk.domains))
+        let ads = try XCTUnwrap(DomainRuleOffer.decide(named: "ads.example.test", rules: desk.domainRules))
+        let news = try XCTUnwrap(DomainRuleOffer.decide(named: "news.example.test", rules: desk.domainRules))
+        let updates = try XCTUnwrap(DomainRuleOffer.decide(named: "updates.example.test", rules: desk.domainRules))
+        let tracker = try XCTUnwrap(DomainRuleOffer.decide(named: "tracker.example.test", rules: desk.domainRules))
 
         XCTAssertTrue(ads.offersAllow(for: .blocked))
         XCTAssertFalse(ads.offersBlock(for: .allowed))
         XCTAssertFalse(news.offersBlock(for: .allowed))
         XCTAssertTrue(updates.offersBlock(for: .allowed))
         XCTAssertTrue(tracker.offersAllow(for: .blocked))
-        XCTAssertNil(DomainRuleOffer.decide(named: "not a domain", rules: desk.domains))
+        XCTAssertNil(DomainRuleOffer.decide(named: "not a domain", rules: desk.domainRules))
     }
 
     func testMissingControlCopyStaysOnTheDiagnosticPage() {

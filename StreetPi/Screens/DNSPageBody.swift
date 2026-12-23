@@ -31,7 +31,6 @@ struct DNSPageBody: View {
             logScreen(
                 page.logHeading(offersAllow: reachable),
                 queries: desk.queries,
-                rules: desk.domains,
                 onAllow: { onAction(.allowDomain(named: $0)) },
                 onBlock: { onAction(.blockDomain(named: $0)) }
             )
@@ -39,7 +38,6 @@ struct DNSPageBody: View {
             logScreen(
                 page.logHeading(offersAllow: false),
                 queries: desk.liveQueries,
-                rules: desk.domains,
                 onAllow: { _ in },
                 onBlock: { _ in }
             )
@@ -91,7 +89,6 @@ struct DNSPageBody: View {
     private func logScreen(
         _ heading: DNSLogHeading,
         queries: [DNSQuery],
-        rules: [NamedRow],
         onAllow: @escaping (String) -> Void,
         onBlock: @escaping (String) -> Void
     ) -> some View {
@@ -100,7 +97,7 @@ struct DNSPageBody: View {
             title: page.title,
             line: heading.line,
             queries: queries,
-            rules: rules,
+            rules: desk.domainRules,
             emptyTitle: kept ? DNSCopy.emptyQueriesTitle : DNSCopy.emptyLiveTitle,
             emptyDetail: kept ? DNSCopy.emptyQueriesDetail : DNSCopy.emptyLiveDetail,
             offersWrites: heading.offersAllow,

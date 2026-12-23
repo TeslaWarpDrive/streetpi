@@ -209,7 +209,10 @@ final class AwayGravityTests: XCTestCase {
             .json(204, ""), .json(200, """
             {"lists":[{"address":"https://fixture.test/list","type":"allow","enabled":true}]}
             """),
-            summary(100, 5), .json(200, ""), summary(200, 15)
+            summary(100, 5), .json(200, ""), summary(200, 15),
+            .json(200, """
+            {"lists":[{"address":"https://fixture.test/list","type":"allow","enabled":true,"status":3}]}
+            """)
         ])
         let client = PiholeClient(transport: AwayPiholeTransport(base: script), password: { "fixture-password" })
         let log = GravityLog()

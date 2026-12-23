@@ -180,6 +180,9 @@ final class HomeWriteTests: XCTestCase {
             .json(200, #"{"gravity":{"last_update":100}}"#),
             ScriptedPiholeTransport.Step(status: 200, body: Data("Gravity finished\n".utf8)),
             .json(200, #"{"gravity":{"last_update":200}}"#),
+            .json(200, """
+            {"lists":[{"address":"https://fixture.local/new.txt","type":"block","enabled":true,"status":1}]}
+            """),
         ])
         let receipt = try await PiholeActions.perform(
             .homeWrite(.addBlockList(address: "https://fixture.local/new.txt")),
@@ -189,6 +192,31 @@ final class HomeWriteTests: XCTestCase {
         XCTAssertEqual(receipt.listsUpdatedAt, Date(timeIntervalSince1970: 200))
         XCTAssertTrue(transport.sent.contains { $0.path == "/api/action/gravity" })
         XCTAssertTrue(transport.sent.contains { $0.path == "/api/lists?type=block" && $0.method == "POST" })
+    }
+
+    func testNewerGravityCannotVerifyAListWithoutAUsableCopy() async throws {
+        for status in [#","status":4"#, #","status":0"#, ""] {
+            let transport = ScriptedPiholeTransport(steps: [
+                .json(200, #"{"session":{"sid":"fixture"}}"#), .json(201, "{}"),
+                .json(200, """
+                {"lists":[{"address":"https://fixture.test/new","type":"block","enabled":true,"status":1}]}
+                """),
+                .json(200, #"{"gravity":{"last_update":100}}"#),
+                .json(200, "Gravity finished"),
+                .json(200, #"{"gravity":{"last_update":200}}"#),
+                .json(200, """
+                {"lists":[
+                    {"address":"https://fixture.test/new","type":"allow","enabled":true,"status":1},
+                    {"address":"https://fixture.test/new","type":"block","enabled":true\(status)}
+                ]}
+                """)
+            ])
+            let receipt = try await PiholeActions.perform(
+                .homeWrite(.addBlockList(address: "https://fixture.test/new")), client: client(transport)
+            )
+            XCTAssertEqual(receipt, PiholeActions.unconfirmed, status)
+            XCTAssertEqual(transport.sent.last?.path, "/api/lists")
+        }
     }
 
     func testAllowListUsesTheAllowPathThenGravity() async throws {
@@ -216,6 +244,9 @@ final class HomeWriteTests: XCTestCase {
             .json(200, #"{"gravity":{"last_update":100}}"#),
             ScriptedPiholeTransport.Step(status: 200, body: Data("Gravity finished\n".utf8)),
             .json(200, #"{"gravity":{"last_update":200}}"#),
+            .json(200, """
+            {"lists":[{"address":"https://fixture.local/open.txt","type":"allow","enabled":true,"status":2}]}
+            """),
         ])
         let receipt = try await PiholeActions.perform(
             .homeWrite(.addAllowList(address: "https://fixture.local/open.txt")),
@@ -232,6 +263,7 @@ final class HomeWriteTests: XCTestCase {
                 "GET /api/stats/summary",
                 "POST /api/action/gravity",
                 "GET /api/stats/summary",
+                "GET /api/lists",
             ]
         )
         XCTAssertFalse(transport.sent.contains { $0.path.contains("type=block") })
@@ -313,6 +345,115 @@ final class HomeWriteTests: XCTestCase {
         )
         XCTAssertTrue(kept.domainRules.contains { $0.exact && $0.name == "ads.example.test" })
         XCTAssertFalse(kept.domainRules.contains { !$0.exact && $0.name == "ads.example.test" })
+    }
+
+    func testRegexToggleAndRemovalKeepTheStoredWhitespace() async throws {
+        let collection = Data("""
+        {"domains":[
+            {"domain":"ads.example.test","kind":"regex","enabled":true},
+            {"domain":" ads.example.test ","kind":"regex","enabled":true}
+        ]}
+        """.utf8)
+        var desk = DNSDesk.houseFixture
+        desk.domainRules = try PiholeDecode.domainRules(from: collection, denied: true)
+        let key = try XCTUnwrap(desk.domainRules.last?.name)
+        XCTAssertEqual(key, " ads.example.test ")
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"fixture","validity":1800}}"#),
+            .json(200, """
+            {"domains":[{"domain":" ads.example.test ","kind":"regex","enabled":true,"groups":[2]}]}
+            """),
+            .json(204, ""),
+            .json(200, #"{"domains":[{"domain":" ads.example.test ","kind":"regex","enabled":false}]}"#),
+            .json(204, ""), .json(200, #"{"domains":[]}"#)
+        ])
+        let pi = client(transport)
+        let toggle = try await PiholeActions.perform(
+            .homeWrite(.setRule(named: key, denied: true, exact: false, enabled: false)), client: pi
+        )
+        XCTAssertEqual(toggle.domainName, key)
+        desk = desk.adopting(toggle)
+        XCTAssertEqual(desk.domainRules.map(\.enabled), [true, false])
+        let removal = try await PiholeActions.perform(
+            .homeWrite(.removeRule(named: key, denied: true, exact: false)), client: pi
+        )
+        XCTAssertEqual(removal.domainName, key)
+        XCTAssertEqual(desk.adopting(removal).domainRules.map(\.name), ["ads.example.test"])
+        let path = "/api/domains/deny/regex/%20ads.example.test%20"
+        XCTAssertEqual(transport.sent.dropFirst().map(\.path), Array(repeating: path, count: 5))
+        XCTAssertEqual(transport.sent.dropFirst().map(\.method), ["GET", "PUT", "GET", "DELETE", "GET"])
+    }
+
+    func testRegexReadCannotSubstituteAnUnpaddedKey() async throws {
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"fixture"}}"#),
+            .json(200, #"{"domains":[{"domain":"ads.example.test","kind":"regex","enabled":true,"groups":[0]}]}"#)
+        ])
+        let receipt = try await PiholeActions.perform(
+            .homeWrite(.setRule(named: "ads.example.test ", denied: true, exact: false, enabled: false)),
+            client: client(transport)
+        )
+        XCTAssertEqual(receipt, PiholeActions.unconfirmed)
+        XCTAssertEqual(transport.sent.map(\.method), ["POST", "GET"])
+        XCTAssertNil(PiholeHomeWrites.removeRule(named: " \t ", denied: true, exact: false))
+    }
+
+    func testListItemPathUsesTheStoredAddress() throws {
+        let data = Data(#"{"lists":[{"address":" https://fixture.test/list "}]}"#.utf8)
+        let address = try XCTUnwrap(PiholeDecode.lists(from: data).first?.address)
+        XCTAssertEqual(
+            PiholeHomeWrites.removeBlockList(address: address)?.path,
+            "/api/lists/%20https%3A%2F%2Ffixture.test%2Flist%20?type=block"
+        )
+    }
+
+    func testLocalRecordRemovalUsesTheWholeStoredLine() async throws {
+        let lines = Data(#"{"hosts":["192.0.2.10 printer.test"," 192.0.2.10 printer.test "]}"#.utf8)
+        let record = try XCTUnwrap(PiholeDecode.hostRecords(from: lines).last?.record)
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"fixture"}}"#), .json(204, ""),
+            .json(200, #"{"hosts":["192.0.2.10 printer.test"]}"#)
+        ])
+        let receipt = try await PiholeActions.perform(
+            .homeWrite(.removeHost(record: record)), client: client(transport)
+        )
+        XCTAssertFalse(receipt.pending)
+        XCTAssertEqual(
+            transport.sent.first { $0.method == "DELETE" }?.path,
+            "/api/config/dns/hosts/%20192.0.2.10%20printer.test%20?restart=false"
+        )
+        XCTAssertEqual(
+            PiholeHomeWrites.removeCNAME(record: " alias.test,printer.test ")?.path,
+            "/api/config/dns/cnameRecords/%20alias.test%2Cprinter.test%20?restart=false"
+        )
+        XCTAssertNil(PiholeHomeWrites.removeHost(record: " \n "))
+        XCTAssertNil(PiholeHomeWrites.removeCNAME(record: " "))
+    }
+
+    func testClientCanBeAddedWithoutACommentAndAnExistingNoteCanBeCleared() async throws {
+        let blank = ScriptedPiholeTransport.Step.json(200, #"{"clients":[{"client":"192.0.2.1","comment":null}]}"#)
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"fixture","validity":1800}}"#),
+            .json(201, "{}"), blank,
+            .json(200, #"{"clients":[{"client":"192.0.2.1","comment":"Desk","groups":[2]}]}"#),
+            .json(204, ""), blank
+        ])
+        let pi = client(transport)
+        for write in [
+            HomeWrite.addClient(named: "192.0.2.1", comment: ""),
+            .setClientComment(named: "192.0.2.1", comment: " ")
+        ] {
+            let receipt = try await PiholeActions.perform(.homeWrite(write), client: pi)
+            XCTAssertFalse(receipt.pending)
+        }
+        let writes = transport.sent.filter { $0.path.hasPrefix("/api/clients") && $0.method != "GET" }
+        XCTAssertEqual(writes.map(\.method), ["POST", "PUT"])
+        for request in writes {
+            let body = try XCTUnwrap(request.body)
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertTrue(fields["comment"] is NSNull)
+            XCTAssertEqual(fields["groups"] as? [Int], request.method == "PUT" ? [2] : [0])
+        }
     }
 
     func testADraftThatNeverSendsIsRefused() async {

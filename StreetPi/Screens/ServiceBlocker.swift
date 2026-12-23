@@ -76,8 +76,8 @@ struct ServiceBlocker: View {
                 .frame(minHeight: 44)
                 .background(palette.panelRaised, in: .rect(cornerRadius: AfterglowShape.tile))
                 .accessibilityLabel("Domain name")
-            if let offer = DomainRuleOffer.decide(named: draft, rules: desk.domains) {
-                let rules = desk.domains.filter { DomainName.normalized($0.name) == offer.name }
+            if let offer = DomainRuleOffer.decide(named: draft, rules: desk.domainRules) {
+                let rules = desk.domainRules.filter { $0.exact && DomainName.normalized($0.name) == offer.name }
                 let current = rules.map(\.detail).joined(separator: ", ")
                 Text(rules.isEmpty ? "No matching rule in the last read." : "Matching rules: \(current)")
                 Text(latestLookup(offer.name))

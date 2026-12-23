@@ -173,7 +173,7 @@ public enum PiholeDecode {
 
     public static func lists(from data: Data) throws -> [DNSListRow] {
         try rows(from: data, key: "lists") { row, index in
-            let address = text(row["address"]) ?? "fixture.local"
+            let address = row["address"] as? String ?? "fixture.local"
             let comment = text(row["comment"])
             let name = comment ?? address
             let enabled = (row["enabled"] as? Bool) ?? true
@@ -210,8 +210,8 @@ public enum PiholeDecode {
 
     public static func domainRules(from data: Data, denied: Bool) throws -> [DNSDomainRule] {
         try rows(from: data, key: "domains") { row, index in
-            let name = text(row["domain"]) ?? text(row["unicode"]) ?? "A name"
             let kind = text(row["kind"]) ?? "exact"
+            guard let name = ruleName(row, kind: kind) else { return nil }
             return DNSDomainRule(
                 id: "\(denied ? "deny" : "allow")-\(index)",
                 name: name,
@@ -224,15 +224,21 @@ public enum PiholeDecode {
         }
     }
 
+    private static func ruleName(_ row: [String: Any], kind: String) -> String? {
+        if kind == "exact" { return text(row["domain"]) ?? text(row["unicode"]) }
+        // A regex is also the item key. Only use trimming to detect blank keys.
+        guard let domain = row["domain"] as? String, text(domain) != nil else { return nil }
+        return domain
+    }
+
     public static func exactRule(from data: Data, denied: Bool = true, forEdit: Bool = false) throws -> DNSDomainRule? {
         let root = try object(data)
         guard let list = root["domains"] as? [[String: Any]] else { throw PiholeProblem.notUnderstood }
         guard let row = list.first else { return nil }
-        let name = text(row["domain"]) ?? text(row["unicode"]) ?? ""
         let type = text(row["type"]) ?? (denied ? "deny" : "allow")
         let kind = text(row["kind"]) ?? "exact"
         let groups = row["groups"] as? [Int]
-        guard list.count == 1, !name.isEmpty, let enabled = row["enabled"] as? Bool,
+        guard list.count == 1, let name = ruleName(row, kind: kind), let enabled = row["enabled"] as? Bool,
               ["allow", "deny"].contains(type), ["exact", "regex"].contains(kind),
               !forEdit || groups != nil else { throw PiholeProblem.notUnderstood }
         return DNSDomainRule(
@@ -309,11 +315,11 @@ public enum PiholeDecode {
     private static func rows<Row>(
         from data: Data,
         key: String,
-        map: ([String: Any], Int) -> Row
+        map: ([String: Any], Int) -> Row?
     ) throws -> [Row] {
         let root = try object(data)
         guard let list = root[key] as? [[String: Any]] else { throw PiholeProblem.notUnderstood }
-        return list.enumerated().map { map($1, $0) }
+        return list.enumerated().compactMap { map($1, $0) }
     }
 
     private static func stringRows(

@@ -60,9 +60,7 @@ public enum PiholeHomeWrites {
     /// Exact names are normalized. Regex text stays as Pi-hole stored it, including case.
     public static func ruleName(_ raw: String, exact: Bool) -> String? {
         if exact { return DomainName.normalized(raw) }
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        return text
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : raw
     }
 
     public static func addBlockList(address raw: String) -> PiholeRequest? {
@@ -122,10 +120,10 @@ public enum PiholeHomeWrites {
         comment: String?,
         groups: [Int]
     ) -> PiholeRequest? {
-        guard let address = LocalNameDraft.listAddress(raw) else { return nil }
+        guard LocalNameDraft.listAddress(raw) != nil else { return nil }
         return PiholeRequest(
             method: "PUT",
-            path: "/api/lists/\(PiholePath.segment(address))?type=\(kind)",
+            path: "/api/lists/\(PiholePath.segment(raw))?type=\(kind)",
             headers: [:],
             body: json([
                 "comment": comment as Any? ?? NSNull(),
@@ -136,10 +134,10 @@ public enum PiholeHomeWrites {
     }
 
     private static func removeList(address raw: String, kind: String) -> PiholeRequest? {
-        guard let address = LocalNameDraft.listAddress(raw) else { return nil }
+        guard LocalNameDraft.listAddress(raw) != nil else { return nil }
         return PiholeRequest(
             method: "DELETE",
-            path: "/api/lists/\(PiholePath.segment(address))?type=\(kind)",
+            path: "/api/lists/\(PiholePath.segment(raw))?type=\(kind)",
             headers: [:],
             body: nil
         )
@@ -245,11 +243,10 @@ public enum PiholeHomeWrites {
     }
 
     private static func configItem(method: String, element: String, value: String) -> PiholeRequest? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return PiholeRequest(
             method: method,
-            path: "/api/config/\(element)/\(PiholePath.segment(trimmed))?restart=false",
+            path: "/api/config/\(element)/\(PiholePath.segment(value))?restart=false",
             headers: [:],
             body: nil
         )

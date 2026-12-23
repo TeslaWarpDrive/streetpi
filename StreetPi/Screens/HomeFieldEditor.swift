@@ -2,10 +2,15 @@ import StreetPiCore
 import SwiftUI
 
 struct HomeFieldEditor: View {
+    enum RequiredFields {
+        case none, first, both
+    }
+
     var title: String
     var line: String
     var prompt: String
     var secondPrompt: String?
+    var requiredFields: RequiredFields
     var theme: StreetTheme
     var refusal: ((String, String) -> String?)?
     var onSubmit: (String, String) -> Void
@@ -15,6 +20,7 @@ struct HomeFieldEditor: View {
         line: String,
         prompt: String,
         secondPrompt: String?,
+        requiredFields: RequiredFields,
         theme: StreetTheme,
         refusal: ((String, String) -> String?)? = nil,
         onSubmit: @escaping (String, String) -> Void
@@ -23,6 +29,7 @@ struct HomeFieldEditor: View {
         self.line = line
         self.prompt = prompt
         self.secondPrompt = secondPrompt
+        self.requiredFields = requiredFields
         self.theme = theme
         self.refusal = refusal
         self.onSubmit = onSubmit
@@ -77,8 +84,8 @@ struct HomeFieldEditor: View {
     }
 
     private var canSubmit: Bool {
-        if trimmedFirst.isEmpty { return false }
-        if secondPrompt != nil, trimmedSecond.isEmpty { return false }
+        if requiredFields != .none, trimmedFirst.isEmpty { return false }
+        if requiredFields == .both, trimmedSecond.isEmpty { return false }
         return draftRefusal == nil
     }
 

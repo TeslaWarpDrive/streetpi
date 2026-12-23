@@ -39,7 +39,7 @@ The Access token stays in the iOS Keychain. It is not in this repository. If it 
 
 Keep the decrypted IPA private.
 
-The gate does not rate limit. One free Cloudflare rule does, described in `gateway/README.md`. The prepared gate files allow the same Pi-hole changes and verification reads as at home. **Pi Keeper still needs to deploy the updated gate** before rule edits, list changes, group and client changes, and local name changes work away from home. List changes require a fresh read and a newer gravity update time. Local name changes use `restart=false`. The phone never reloads DNS.
+The gate does not rate limit. One free Cloudflare rule does, described in `gateway/README.md`. The prepared gate files allow the same Pi-hole changes and verification reads as at home. **Pi Keeper still needs to deploy the updated gate** before rule edits, list changes, group and client changes, and local name changes work away from home. List changes require a fresh read and a newer gravity update time. Added or enabled lists also need a usable copy after gravity. The gate requires exactly `?restart=false` for host and CNAME writes. The phone never reloads DNS.
 
 The Pi can still push a read-only report to a free Cloudflare Worker, the mailbox: live numbers every 10 seconds and a day of history every 5 minutes. Nothing on the Pi listens for that report, and no router port changes. See `mailbox/README.md`. The tunnel forwards the allowed API calls, including lookup logs and client lists, to the phone. The mailbox does not.
 

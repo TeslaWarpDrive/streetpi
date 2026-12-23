@@ -328,7 +328,7 @@ http://:8447 {
 	handle @allow_post_api_clients {
 		import pihole
 	}
-	# Match the escaped URI so %2F stays inside a single item. Ignore the query.
+	# Match the escaped URI so %2F stays inside a single item.
 	@allow_item_domains_deny_exact {
 		method GET PUT DELETE
 		vars_regexp {http.request.uri} ^/api/domains/deny/exact/[^/?]+([?].*)?$
@@ -378,16 +378,17 @@ http://:8447 {
 	handle @allow_item_clients {
 		import pihole
 	}
+	# Pi-hole defaults to restarting DNS unless the write opts out.
 	@allow_item_config_dns_hosts {
 		method PUT DELETE
-		vars_regexp {http.request.uri} ^/api/config/dns/hosts/[^/?]+([?].*)?$
+		vars_regexp {http.request.uri} ^/api/config/dns/hosts/[^/?]+[?]restart=false$
 	}
 	handle @allow_item_config_dns_hosts {
 		import pihole
 	}
 	@allow_item_config_dns_cnameRecords {
 		method PUT DELETE
-		vars_regexp {http.request.uri} ^/api/config/dns/cnameRecords/[^/?]+([?].*)?$
+		vars_regexp {http.request.uri} ^/api/config/dns/cnameRecords/[^/?]+[?]restart=false$
 	}
 	handle @allow_item_config_dns_cnameRecords {
 		import pihole

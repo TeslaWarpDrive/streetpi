@@ -4,7 +4,7 @@ import SwiftUI
 struct DomainRuleRow: View {
     var row: NamedRow
     var rule: DNSDomainRule?
-    var rules: [NamedRow]
+    var rules: [DNSDomainRule]
     var reachable: Bool
     var homeWrites: Bool
     var theme: StreetTheme

@@ -36,6 +36,7 @@ struct GroupManageScreen: View {
                 line: "Devices and rules can share this group.",
                 prompt: "Guests",
                 secondPrompt: nil,
+                requiredFields: .first,
                 theme: theme,
                 refusal: { name, _ in LocalNameDraft.groupRefusal(name) },
                 onSubmit: addGroup

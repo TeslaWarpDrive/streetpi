@@ -53,11 +53,12 @@ struct DomainScreen: View {
             }
             ControlGrid {
                 if rules.isEmpty {
+                    let fallbackRules = offerRules
                     ForEach(fallback) { row in
                         DomainRuleRow(
                             row: row,
                             rule: nil,
-                            rules: fallback,
+                            rules: fallbackRules,
                             reachable: reachable,
                             homeWrites: homeWrites,
                             theme: theme,
@@ -69,7 +70,7 @@ struct DomainScreen: View {
                         DomainRuleRow(
                             row: rule.row,
                             rule: rule,
-                            rules: namedRules,
+                            rules: rules,
                             reachable: reachable,
                             homeWrites: homeWrites,
                             theme: theme,
@@ -80,12 +81,20 @@ struct DomainScreen: View {
             }
         }
         .sheet(isPresented: $editing) {
-            DomainEditor(theme: theme, rules: namedRules, onAction: onAction)
+            DomainEditor(theme: theme, rules: offerRules, onAction: onAction)
         }
     }
 
-    private var namedRules: [NamedRow] {
-        rules.isEmpty ? fallback : rules.map(\.row)
+    private var offerRules: [DNSDomainRule] {
+        guard rules.isEmpty else { return rules }
+        // Older reads have only display rows. Never use them for item edits.
+        return fallback.compactMap { row in
+            guard ["Blocked", "Blocked, off", "Allowed", "Allowed, off"].contains(row.detail) else { return nil }
+            return DNSDomainRule(
+                id: row.id, name: row.name, denied: row.detail.hasPrefix("Blocked"),
+                exact: true, enabled: !row.detail.hasSuffix(", off")
+            )
+        }
     }
 
     private var domainLine: String {
@@ -125,6 +134,7 @@ struct LocalNamesScreen: View {
                 line: "This name will point at that address on the house Pi.",
                 prompt: "192.0.2.10",
                 secondPrompt: "printer.fixture.local",
+                requiredFields: .both,
                 theme: theme,
                 onSubmit: addHost
             )
@@ -135,6 +145,7 @@ struct LocalNamesScreen: View {
                 line: "This name will point at another name on the house Pi.",
                 prompt: "camera.fixture.local",
                 secondPrompt: "printer.fixture.local",
+                requiredFields: .both,
                 theme: theme,
                 onSubmit: addCNAME
             )
@@ -223,6 +234,7 @@ struct ListScreen: View {
                 line: "The Pi will download this list, then update the filter.",
                 prompt: kind.prompt,
                 secondPrompt: nil,
+                requiredFields: .first,
                 theme: theme,
                 onSubmit: { address, _ in add(address, kind: kind) }
             )

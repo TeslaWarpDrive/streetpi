@@ -111,6 +111,23 @@ final class PiholeActionTests: XCTestCase {
         XCTAssertEqual(resume.blocking?.enabled, false)
     }
 
+    func testInternationalExactRuleVerifiesEitherReturnedSpelling() async throws {
+        for (name, spelling) in [
+            ("bücher.example", #","unicode":"bücher.example""#),
+            ("xn--bcher-kva.example", "")
+        ] {
+            let transport = ScriptedPiholeTransport(steps: [
+                .json(200, #"{"session":{"sid":"fixture"}}"#), .json(201, "{}"),
+                .json(200, """
+                {"domains":[{"domain":"xn--bcher-kva.example"\(spelling),"enabled":true,"kind":"exact","type":"deny"}]}
+                """)
+            ])
+            let receipt = try await send(.blockDomain(named: name), client: makeClient(transport))
+            XCTAssertFalse(receipt.pending)
+            XCTAssertEqual(receipt.domainName, name)
+        }
+    }
+
     func testReadbackNeverConfirmsMissingDisabledOrDifferentRules() async throws {
         for read in [
             ScriptedPiholeTransport.Step.json(200, #"{"domains":[]}"#),

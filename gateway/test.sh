@@ -28,7 +28,9 @@ for row in allow:
     if kind == "prefix":
         if not path.endswith("/") or row["upstream"] != "pihole":
             sys.exit(f"bad item prefix: {row}")
-        matcher = "vars_regexp {http.request.uri} ^" + path + "[^/?]+([?].*)?$"
+        local_name = path in {"/api/config/dns/hosts/", "/api/config/dns/cnameRecords/"}
+        query = "[?]restart=false" if local_name else "([?].*)?"
+        matcher = "vars_regexp {http.request.uri} ^" + path + "[^/?]+" + query + "$"
     else:
         matcher = "path " + path
     key = (row["method"], matcher)
@@ -467,6 +469,12 @@ denied=(
 	"POST /api/teleporter"
 	"PUT /api/config/dns/queryLogging/true"
 	"PUT /api/config/dns/extra/value"
+	"PUT /api/config/dns/hosts/192.0.2.10%20printer.test"
+	"DELETE /api/config/dns/hosts/192.0.2.10%20printer.test?restart=true"
+	"PUT /api/config/dns/hosts/192.0.2.10%20printer.test?restart=false&extra=1"
+	"DELETE /api/config/dns/cnameRecords/alias.test%2Cprinter.test"
+	"PUT /api/config/dns/cnameRecords/alias.test%2Cprinter.test?restart=true"
+	"DELETE /api/config/dns/cnameRecords/alias.test%2Cprinter.test?restart=false&restart=true"
 	"PUT /api/extra/value"
 	"PUT /api/domains/other/exact/x"
 	"DELETE /api/domains/deny/other/x"

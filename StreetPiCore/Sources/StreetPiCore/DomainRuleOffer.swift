@@ -16,13 +16,13 @@ public struct DomainRuleOffer: Sendable, Equatable {
     }
 
     /// Nil when the text is not a domain this phone will send.
-    public static func decide(named raw: String, rules: [NamedRow]) -> DomainRuleOffer? {
+    public static func decide(named raw: String, rules: [DNSDomainRule]) -> DomainRuleOffer? {
         guard let name = DomainName.normalized(raw) else { return nil }
-        let matches = rules.filter { DomainName.normalized($0.name) == name }
-        let allowOn = matches.contains { $0.detail == "Allowed" }
-        let allowOff = matches.contains { $0.detail == "Allowed, off" }
-        let denyOn = matches.contains { $0.detail == "Blocked" }
-        let denyOff = matches.contains { $0.detail == "Blocked, off" }
+        let matches = rules.filter { $0.exact && DomainName.normalized($0.name) == name }
+        let allowOn = matches.contains { !$0.denied && $0.enabled }
+        let allowOff = matches.contains { !$0.denied && !$0.enabled }
+        let denyOn = matches.contains { $0.denied && $0.enabled }
+        let denyOff = matches.contains { $0.denied && !$0.enabled }
         let hasAllow = allowOn || allowOff
         let hasDeny = denyOn || denyOff
 
