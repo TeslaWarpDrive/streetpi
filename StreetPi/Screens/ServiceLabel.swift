@@ -24,19 +24,20 @@ struct ServiceLabel: View {
         }
     }
 
-    @ViewBuilder
     private var accessibleTitle: some View {
-        if title.split(separator: " ").count == 2 {
-            let lines = title.replacingOccurrences(of: " ", with: "\n")
-            ViewThatFits(in: .horizontal) {
-                Text(title).fixedSize()
-                Text(lines).fixedSize()
-                // Keep the word boundary even when a single word needs another line.
-                Text(LargeTypeWrap.allowingWrap(lines) { _ in false })
-                    .fixedSize(horizontal: false, vertical: true)
+        let words = title.replacingOccurrences(of: " ", with: "\n")
+        let runs = words.replacingOccurrences(of: ".", with: ".\n")
+            .replacingOccurrences(of: "-", with: "-\n")
+        return ViewThatFits(in: .horizontal) {
+            Text(title).fixedSize()
+            if words != title {
+                Text(words).fixedSize()
             }
-        } else {
-            Text(LargeTypeWrap.allowingWrap(title))
+            if runs != words {
+                Text(runs).fixedSize()
+            }
+            // Keep the hard breaks so a short suffix never joins the tail of an oversized run.
+            Text(LargeTypeWrap.allowingWrap(runs) { _ in false })
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -1,3 +1,4 @@
+import SnapshotTesting
 import StreetPiCore
 import SwiftUI
 import UIKit
@@ -72,46 +73,95 @@ final class HomeNavigationTests: XCTestCase {
         XCTAssertLessThanOrEqual(narrow.width, 320 - 2 * Rhythm.page)
     }
 
-    func testMediaFlowWrapsAtTitleSizeOnTheSmallPhoneAtLargestType() throws {
-        let service = PiService.proxy
-        var titleFrame: CGRect?
-        let shell = AppShell(
-            section: .home, screen: .ready(.healthyFixture), now: .streetFixtureNow,
-            onSection: { _ in }, statusBoard: StatusPageFixture.previewBoard(), initialHomePath: [.service(service)]
-        )
-        .environment(\.horizontalSizeClass, .compact)
-        .environment(\.dynamicTypeSize, .accessibility5)
-        .coordinateSpace(name: ClearanceSpace.name)
-        .environment(\.streetPiLayoutReport, { name, frame in
-            if name == "service-detail-title" { titleFrame = frame }
-        })
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
-        window.rootViewController = UIHostingController(rootView: shell)
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true; window.rootViewController = nil }
-        settle(window)
-        let actual = try XCTUnwrap(titleFrame)
-        let expected = VStack(alignment: .leading, spacing: Rhythm.tight) {
-            Image(systemName: service.symbol)
-            Text("MediaFlow\nProxy").fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.system(.title, design: .rounded).bold())
-        .environment(\.dynamicTypeSize, .accessibility5)
-        let page = window.bounds.insetBy(dx: Rhythm.page, dy: 0)
-        let reference = UIHostingController(rootView: expected)
-        let wrapped = reference.sizeThatFits(in: page.size)
-        XCTAssertGreaterThanOrEqual(actual.minX, page.minX - 1)
-        XCTAssertLessThanOrEqual(actual.maxX, page.maxX + 1)
-        XCTAssertEqual(actual.height, wrapped.height, accuracy: 1)
+    func testServiceDetailTitlesStayInsidePageAtLargestType() throws {
+        for service in [PiService.proxy, .site, .piHole] {
+            for width: CGFloat in [320, 428] {
+                let context = "\(service.rawValue) at \(width) pt"
+                var titleFrame: CGRect?
+                let shell = AppShell(
+                    section: .home, screen: .ready(.healthyFixture), now: .streetFixtureNow,
+                    onSection: { _ in }, statusBoard: StatusPageFixture.previewBoard(),
+                    initialHomePath: [.service(service)]
+                )
+                .environment(\.horizontalSizeClass, .compact)
+                .environment(\.dynamicTypeSize, .accessibility5)
+                .coordinateSpace(name: ClearanceSpace.name)
+                .environment(\.streetPiLayoutReport, { name, frame in
+                    if name == "service-detail-title" { titleFrame = frame }
+                })
+                let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: width == 320 ? 568 : 926))
+                window.rootViewController = UIHostingController(rootView: shell)
+                window.makeKeyAndVisible()
+                defer { window.isHidden = true; window.rootViewController = nil }
+                settle(window)
 
-        let label = ServiceLabel(title: service.rawValue, symbol: service.symbol)
-            .font(.system(.title, design: .rounded).bold())
-            .environment(\.dynamicTypeSize, .accessibility5)
-        let wholeWords = reference.sizeThatFits(in: window.bounds.size)
-        let wider = UIHostingController(rootView: label).sizeThatFits(in: window.bounds.size)
-        XCTAssertEqual(wider.width, wholeWords.width, accuracy: 1)
-        XCTAssertEqual(wider.height, wholeWords.height, accuracy: 1)
-        XCTAssertGreaterThan(actual.height, wholeWords.height)
+                let actual = try XCTUnwrap(titleFrame, context)
+                let page = window.bounds.insetBy(dx: Rhythm.page, dy: 0)
+                XCTAssertEqual(actual.minX, page.minX, accuracy: 1, context)
+                XCTAssertLessThanOrEqual(actual.maxX, page.maxX + 1, context)
+                let label = ServiceLabel(title: service.rawValue, symbol: service.symbol)
+                    .font(.system(.title, design: .rounded).bold())
+                    .environment(\.dynamicTypeSize, .accessibility5)
+                let expected = UIHostingController(rootView: label).sizeThatFits(in: page.size)
+                XCTAssertEqual(actual.width, expected.width, accuracy: 1, context)
+                XCTAssertEqual(actual.height, expected.height, accuracy: 1, context)
+            }
+        }
+    }
+
+    func testRoundedServiceTitleBreaksAtLargestTypeOnBothPhones() throws {
+        let cases: [(PiService, String)] = [
+            (.proxy, "MediaFlow\nProxy"),
+            (.site, "thestreetfam.\ncom"),
+            (.piHole, "Pi-hole"),
+            (.metadata, "AIOMetadata"),
+            (.streams, "AIOStreams"),
+        ]
+        for (service, lines) in cases {
+            try checkTitle(service.rawValue, symbol: service.symbol, lines: service.rawValue, width: 720)
+            for width: CGFloat in [320, 428] {
+                try checkTitle(service.rawValue, symbol: service.symbol, lines: lines, width: width - 2 * Rhythm.page)
+            }
+        }
+        let symbol = PiService.piHole.symbol
+        try checkTitle("Check Pi-hole", symbol: symbol, lines: "Check\nPi-hole", width: 320 - 2 * Rhythm.page)
+        try checkTitle("Pi-hole", symbol: symbol, lines: "Pi-\nhole", width: 150)
+    }
+
+    private func checkTitle(_ title: String, symbol: String, lines: String, width: CGFloat) throws {
+        let context = "\(title) in \(width) pt"
+        func render(_ content: some View, width: CGFloat? = nil) throws -> UIImage {
+            let renderer = ImageRenderer(content: content
+                .font(.system(.title, design: .rounded).bold())
+                .environment(\.dynamicTypeSize, .accessibility5)
+                .environment(\.colorScheme, .dark)
+                .frame(width: width, alignment: .leading)
+                .padding(.horizontal, Rhythm.page)
+            )
+            return try XCTUnwrap(renderer.uiImage, context)
+        }
+        func reference(_ text: String) -> some View {
+            VStack(alignment: .leading, spacing: Rhythm.tight) {
+                Image(systemName: symbol)
+                Text(text).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+
+        // Measure without a width proposal so the reference cannot silently gain a line.
+        let wholeRuns = try render(reference(lines).fixedSize())
+        let needsWrapping = wholeRuns.size.width > width + 2 * Rhythm.page
+        let display = needsWrapping ? lines.map { $0 == "\n" ? "\n" : "\($0)\u{200B}" }.joined() : lines
+        let expected = try render(reference(display), width: width)
+        if needsWrapping {
+            XCTAssertGreaterThan(expected.size.height, wholeRuns.size.height, context)
+        } else {
+            XCTAssertEqual(expected.size.height, wholeRuns.size.height, context)
+        }
+        let actual = try render(ServiceLabel(title: title, symbol: symbol), width: width)
+        if let (message, attachments) = Diffing<UIImage>.image.diff(expected, actual) {
+            for attachment in attachments { add(attachment) }
+            XCTFail("\(context) — \(message)")
+        }
     }
 
     func testNestedPiPageReturnsToPiBeforeHome() throws {
