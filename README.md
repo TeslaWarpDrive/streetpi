@@ -17,6 +17,10 @@ The [house control contract](docs/house-control.md) lists the targets and checks
 
 Pi health is look-only. It shows the processor, temperature, memory, disk, and uptime, plus a day chart. Services and containers are readings. Alerts stay in the app and never name a person. The phone does not keep an SSH key.
 
+### Native streaming settings are blocked
+
+The repository names no HTTPS configuration API for AIOStreams, MediaFlow Proxy or AIOMetadata. Native changes to sources, sorting, filters, proxy settings, posters, details and Redis must wait for documented write and verification calls. Pi Stats does not submit dashboard forms. **Test page** and **Open dashboard** remain available at home only.
+
 ### Home Assistant
 
 Settings has an empty HTTPS address and a masked long-lived token field. The Keychain account `homeassistant.longLivedToken` holds this pair separately from house control, Pi-hole and Access. Saving sends nothing. The fixture reader checks `GET /api/` before `GET /api/states` or `GET /api/states/{entity}`. It refuses HTTP, redirects, unrelated entity responses and any connection outside home mode.
