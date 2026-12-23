@@ -50,16 +50,16 @@ struct DNSLogScreen: View {
     var title: String
     var line: String
     var queries: [DNSQuery]
+    var rules: [NamedRow]
     var emptyTitle: String
     var emptyDetail: String
-    var offersAllow: Bool
+    var offersWrites: Bool
     var failureNote: String?
     var theme: StreetTheme
     var wide: Bool
     var now: Date
     var onAllow: (String) -> Void
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var onBlock: (String) -> Void
 
     var body: some View {
         ControlScreen(wide: wide) {
@@ -72,48 +72,18 @@ struct DNSLogScreen: View {
                 }
             } else {
                 ForEach(queries) { query in
-                    queryRow(query)
+                    DomainLogRow(
+                        query: query,
+                        rules: rules,
+                        offersWrites: offersWrites,
+                        theme: theme,
+                        now: now,
+                        onAllow: onAllow,
+                        onBlock: onBlock
+                    )
                 }
             }
         }
-    }
-
-    /// Largest type breaks after a dot and does not hyphenate a run the row can hold.
-    @ViewBuilder
-    private func domainName(_ domain: String) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            LargeTypeLabel(text: domain, monospaced: true, style: .headline, color: theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            Text(domain)
-                .font(.headline.monospaced())
-                .foregroundStyle(theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func queryRow(_ query: DNSQuery) -> some View {
-        VStack(alignment: .leading, spacing: Rhythm.line) {
-            domainName(query.domain)
-                .accessibilityLabel(query.domain)
-            StatusChip(title: query.outcome.word, tone: query.outcome == .allowed ? .calm : .problem)
-            Text("\(query.client) · \(AgePhrase.english(from: query.at, to: now))")
-                .font(.subheadline)
-                .foregroundStyle(theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if offersAllow && query.outcome == .blocked {
-                Button("Allow") {
-                    onAllow(query.domain)
-                }
-                .font(.body.weight(.semibold))
-                .foregroundStyle(theme.accent)
-                .frame(minHeight: 44, alignment: .leading)
-                .accessibilityLabel("Allow \(query.domain)")
-            }
-        }
-        .controlPlate(theme: theme)
-        .accessibilityElement(children: .contain)
     }
 }
 

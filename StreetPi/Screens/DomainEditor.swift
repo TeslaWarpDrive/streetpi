@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DomainEditor: View {
     var theme: StreetTheme
+    var rules: [NamedRow] = []
     var onAction: (HouseholdAction) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -11,6 +12,15 @@ struct DomainEditor: View {
     @State private var blocked = true
 
     private var name: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var offer: DomainRuleOffer? {
+        DomainRuleOffer.decide(named: name, rules: rules)
+    }
+
+    private var canSubmit: Bool {
+        guard let offer else { return false }
+        return blocked ? offer.canBlock : offer.canAllow
+    }
 
     var body: some View {
         NavigationStack {
@@ -25,11 +35,24 @@ struct DomainEditor: View {
                     .controlPlate(theme: theme)
                     .accessibilityLabel("Domain name")
                 choice
+                if let offer {
+                    if let note = offer.note {
+                        Text(note)
+                            .font(.subheadline)
+                            .foregroundStyle(theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else if !name.isEmpty {
+                    Text(PiholeProblem.invalidDomain.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Button(blocked ? "Review blocking this name" : "Review allowing this name", action: submit)
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .buttonStyle(.borderedProminent)
-                    .disabled(name.isEmpty)
+                    .disabled(!canSubmit)
             }
             .background(theme.background.ignoresSafeArea())
             .toolbar {
@@ -84,8 +107,8 @@ struct DomainEditor: View {
     }
 
     private func submit() {
-        guard !name.isEmpty else { return }
-        let action: HouseholdAction = blocked ? .blockDomain(named: name) : .allowDomain(named: name)
+        guard canSubmit, let offer else { return }
+        let action: HouseholdAction = blocked ? .blockDomain(named: offer.name) : .allowDomain(named: offer.name)
         dismiss()
         onAction(action)
     }

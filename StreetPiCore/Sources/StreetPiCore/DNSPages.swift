@@ -47,7 +47,7 @@ public enum DNSPage: String, CaseIterable, Sendable, Equatable, Identifiable, Co
         }
     }
 
-    /// The sentence under a log title. Allow is a separate button and does not change the line.
+    /// The sentence under a log title. Block and Allow are separate buttons and do not change the line.
     public func logHeading(offersAllow: Bool) -> DNSLogHeading {
         DNSLogHeading(line: blurb, offersAllow: self == .queryLog && offersAllow)
     }

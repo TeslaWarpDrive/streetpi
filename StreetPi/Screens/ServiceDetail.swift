@@ -25,6 +25,7 @@ struct ServiceDetail: View {
             Text(service.purpose)
                 .foregroundStyle(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            ServiceMissingControl(service: service)
             if service == .piHole {
                 ServiceBlocker(
                     readings: readings, desk: desk, problem: problem, passwordSaved: passwordSaved,
@@ -68,11 +69,6 @@ struct ServiceDetail: View {
     @ViewBuilder
     private var shortcuts: some View {
         if service == .assistant {
-            PlainTile(
-                title: "Home controls",
-                line: "The house dashboard uses HTTP. Pi Stats won’t send a login over that connection.",
-                theme: .house
-            )
             destination(.service(.homeKit), title: "HomeKit bridges", symbol: PiService.homeKit.symbol)
             destination(.service(.matter), title: "Matter Server", symbol: PiService.matter.symbol)
         }

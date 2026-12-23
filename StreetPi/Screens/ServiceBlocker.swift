@@ -76,26 +76,27 @@ struct ServiceBlocker: View {
                 .frame(minHeight: 44)
                 .background(palette.panelRaised, in: .rect(cornerRadius: AfterglowShape.tile))
                 .accessibilityLabel("Domain name")
-            if let name = DomainName.normalized(draft) {
-                let rules = desk.domains.filter { DomainName.normalized($0.name) == name }
+            if let offer = DomainRuleOffer.decide(named: draft, rules: desk.domains) {
+                let rules = desk.domains.filter { DomainName.normalized($0.name) == offer.name }
                 let current = rules.map(\.detail).joined(separator: ", ")
                 Text(rules.isEmpty ? "No matching rule in the last read." : "Matching rules: \(current)")
-                Text(latestLookup(name))
+                Text(latestLookup(offer.name))
                     .foregroundStyle(palette.secondary)
                 Text("Try the site, then pull down to read the latest lookups.")
                     .foregroundStyle(palette.secondary)
-                if rules.isEmpty {
-                    Pill(title: "Review block", spoken: "Review blocking \(name)") {
-                        editingName = false
-                        onAction(.blockDomain(named: name))
-                    }
-                    Pill(title: "Review allow", spoken: "Review allowing \(name)") {
-                        editingName = false
-                        onAction(.allowDomain(named: name))
-                    }
-                } else {
-                    Text("Review the existing entry in Domains. Adding another rule won’t remove it.")
+                if let note = offer.note {
+                    Text(note)
                         .foregroundStyle(palette.secondary)
+                }
+                if offer.canBlock {
+                    Pill(title: "Review block", spoken: "Review blocking \(offer.name)") {
+                        reviewBlock(offer.name)
+                    }
+                }
+                if offer.canAllow {
+                    Pill(title: "Review allow", spoken: "Review allowing \(offer.name)") {
+                        reviewAllow(offer.name)
+                    }
                 }
             } else if !draft.isEmpty {
                 Text(PiholeProblem.invalidDomain.detail)
@@ -105,6 +106,16 @@ struct ServiceBlocker: View {
         .font(.subheadline)
         .fixedSize(horizontal: false, vertical: true)
         .controlPlate(theme: .house)
+    }
+
+    private func reviewBlock(_ name: String) {
+        editingName = false
+        onAction(.blockDomain(named: name))
+    }
+
+    private func reviewAllow(_ name: String) {
+        editingName = false
+        onAction(.allowDomain(named: name))
     }
 
     private func latestLookup(_ name: String) -> String {

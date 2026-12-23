@@ -38,7 +38,11 @@ struct DomainScreen: View {
 
     var body: some View {
         ControlScreen(wide: wide) {
-            ControlTitle(title: "Domains", line: "Block or allow one name for the whole house.", theme: theme)
+            ControlTitle(
+                title: "Domains",
+                line: "Block or allow one name for the whole house. This phone cannot remove or turn off a rule.",
+                theme: theme
+            )
             if reachable {
                 Button("Block or allow a name") { editing = true }
                     .font(.headline)
@@ -47,12 +51,18 @@ struct DomainScreen: View {
             }
             ControlGrid {
                 ForEach(domains) { row in
-                    PlainTile(title: row.name, line: row.detail, theme: theme)
+                    DomainRuleRow(
+                        row: row,
+                        rules: domains,
+                        reachable: reachable,
+                        theme: theme,
+                        onAction: onAction
+                    )
                 }
             }
         }
         .sheet(isPresented: $editing) {
-            DomainEditor(theme: theme, onAction: onAction)
+            DomainEditor(theme: theme, rules: domains, onAction: onAction)
         }
     }
 }

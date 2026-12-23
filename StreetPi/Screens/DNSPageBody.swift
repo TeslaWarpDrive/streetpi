@@ -31,10 +31,18 @@ struct DNSPageBody: View {
             logScreen(
                 page.logHeading(offersAllow: reachable),
                 queries: desk.queries,
-                onAllow: { onAction(.allowDomain(named: $0)) }
+                rules: desk.domains,
+                onAllow: { onAction(.allowDomain(named: $0)) },
+                onBlock: { onAction(.blockDomain(named: $0)) }
             )
         case .liveLog:
-            logScreen(page.logHeading(offersAllow: false), queries: desk.liveQueries, onAllow: { _ in })
+            logScreen(
+                page.logHeading(offersAllow: false),
+                queries: desk.liveQueries,
+                rules: desk.domains,
+                onAllow: { _ in },
+                onBlock: { _ in }
+            )
         case .services:
             DNSServices(theme: theme, wide: wide)
         case .clients:
@@ -70,21 +78,25 @@ struct DNSPageBody: View {
     private func logScreen(
         _ heading: DNSLogHeading,
         queries: [DNSQuery],
-        onAllow: @escaping (String) -> Void
+        rules: [NamedRow],
+        onAllow: @escaping (String) -> Void,
+        onBlock: @escaping (String) -> Void
     ) -> some View {
         let kept = page == .queryLog
         return DNSLogScreen(
             title: page.title,
             line: heading.line,
             queries: queries,
+            rules: rules,
             emptyTitle: kept ? DNSCopy.emptyQueriesTitle : DNSCopy.emptyLiveTitle,
             emptyDetail: kept ? DNSCopy.emptyQueriesDetail : DNSCopy.emptyLiveDetail,
-            offersAllow: heading.offersAllow,
+            offersWrites: heading.offersAllow,
             failureNote: kept ? nil : desk.liveReadNote,
             theme: theme,
             wide: wide,
             now: now,
-            onAllow: onAllow
+            onAllow: onAllow,
+            onBlock: onBlock
         )
     }
 }

@@ -63,6 +63,44 @@ public enum PiService: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// What this phone cannot change with the APIs it already reaches. Shown on the diagnostic page.
+    public var missingControl: String {
+        switch self {
+        case .piHole:
+            "This phone can pause filtering, add one exact block or allow, and update the block lists. "
+                + "It cannot remove, disable, or turn a rule back on."
+        case .unbound:
+            "This phone can check Unbound. It cannot restart the resolver."
+        case .address:
+            "This phone can check the public address. It cannot change DuckDNS or the updater."
+        case .netdata:
+            "This phone can read Netdata. It cannot change alerts, charts, or settings."
+        case .kuma:
+            "This phone can read the status page. It cannot pause a monitor or start a new check."
+        case .backup:
+            "This phone can read the backup check-in. It cannot start a backup."
+        case .streams:
+            "This phone can check AIOStreams. It cannot change sources, sorting, or filters."
+        case .proxy:
+            "This phone can check MediaFlow. It cannot change the proxy."
+        case .metadata:
+            "This phone can check AIOMetadata. It cannot change posters, details, or Redis."
+        case .assistant:
+            "The house dashboard uses HTTP. Pi Stats won’t send a login over that connection, "
+                + "and it cannot control devices from this page."
+        case .homeKit:
+            "This phone can check the bridges. It cannot pair an accessory or restart a bridge."
+        case .matter:
+            "This phone can check Matter Server. It cannot pair a device or restart the server."
+        case .rustDesk:
+            "This phone can check the ID server and the relay. It cannot restart either one."
+        case .site:
+            "This phone can open the family site. It cannot change the site."
+        case .letters:
+            "This phone can open the game page. It cannot change the site."
+        }
+    }
+
     /// Only fixed HTTPS entry points. Never derive browser or request URLs from Kuma or the gateway.
     public var webPage: URL? {
         switch self {
