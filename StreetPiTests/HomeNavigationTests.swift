@@ -74,7 +74,7 @@ final class HomeNavigationTests: XCTestCase {
     }
 
     func testServiceDetailTitlesStayInsidePageAtLargestType() throws {
-        for service in [PiService.proxy, .site, .piHole] {
+        for service in [PiService.proxy, .site, .metadata, .streams, .piHole] {
             for width: CGFloat in [320, 428] {
                 let context = "\(service.rawValue) at \(width) pt"
                 var titleFrame: CGRect?
@@ -99,7 +99,7 @@ final class HomeNavigationTests: XCTestCase {
                 let page = window.bounds.insetBy(dx: Rhythm.page, dy: 0)
                 XCTAssertEqual(actual.minX, page.minX, accuracy: 1, context)
                 XCTAssertLessThanOrEqual(actual.maxX, page.maxX + 1, context)
-                let label = ServiceLabel(title: service.rawValue, symbol: service.symbol)
+                let label = ServiceLabel(title: service.rawValue, symbol: service.symbol, isDetailTitle: true)
                     .font(.system(.title, design: .rounded).bold())
                     .environment(\.dynamicTypeSize, .accessibility5)
                 let expected = UIHostingController(rootView: label).sizeThatFits(in: page.size)
@@ -116,6 +116,8 @@ final class HomeNavigationTests: XCTestCase {
             (.piHole, "Pi-hole"),
             (.metadata, "AIOMetadata"),
             (.streams, "AIOStreams"),
+            (.assistant, "Home\nAssistant"),
+            (.address, "DuckDNS\nupdater"),
         ]
         for (service, lines) in cases {
             try checkTitle(service.rawValue, symbol: service.symbol, lines: service.rawValue, width: 720)
@@ -140,24 +142,25 @@ final class HomeNavigationTests: XCTestCase {
             )
             return try XCTUnwrap(renderer.uiImage, context)
         }
-        func reference(_ text: String) -> some View {
+        func reference(_ style: Font.TextStyle) -> some View {
             VStack(alignment: .leading, spacing: Rhythm.tight) {
                 Image(systemName: symbol)
-                Text(text).fixedSize(horizontal: false, vertical: true)
+                Text(lines)
+                    .font(.system(style, design: .rounded).bold())
+                    .fixedSize()
             }
         }
 
-        // Measure without a width proposal so the reference cannot silently gain a line.
-        let wholeRuns = try render(reference(lines).fixedSize())
-        let needsWrapping = wholeRuns.size.width > width + 2 * Rhythm.page
-        let display = needsWrapping ? lines.map { $0 == "\n" ? "\n" : "\($0)\u{200B}" }.joined() : lines
-        let expected = try render(reference(display), width: width)
-        if needsWrapping {
-            XCTAssertGreaterThan(expected.size.height, wholeRuns.size.height, context)
-        } else {
-            XCTAssertEqual(expected.size.height, wholeRuns.size.height, context)
-        }
-        let actual = try render(ServiceLabel(title: title, symbol: symbol), width: width)
+        // Only the explicit line breaks are allowed. Fail if no style fits those whole lines.
+        let styles: [Font.TextStyle] = [
+            .title, .title2, .title3, .headline, .callout, .subheadline, .footnote, .caption, .caption2,
+        ]
+        let style = try XCTUnwrap(try styles.first { style in
+            try render(reference(style).fixedSize()).size.width <= width + 2 * Rhythm.page
+        }, context)
+        let expected = try render(reference(style), width: width)
+        let label = ServiceLabel(title: title, symbol: symbol, isDetailTitle: true)
+        let actual = try render(label, width: width)
         if let (message, attachments) = Diffing<UIImage>.image.diff(expected, actual) {
             for attachment in attachments { add(attachment) }
             XCTFail("\(context) — \(message)")

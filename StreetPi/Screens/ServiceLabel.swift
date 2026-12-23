@@ -5,6 +5,7 @@ import SwiftUI
 struct ServiceLabel: View {
     let title: String
     let symbol: String
+    var isDetailTitle = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -35,6 +36,32 @@ struct ServiceLabel: View {
             }
             if runs != words {
                 Text(runs).fixedSize()
+            }
+            // Each style is its own child so ViewThatFits can compare ideal widths.
+            // At accessibility5 even headline is close to title in size.
+            if isDetailTitle {
+                Text(runs).font(.system(.title2, design: .rounded).bold()).fixedSize()
+            }
+            if isDetailTitle {
+                Text(runs).font(.system(.title3, design: .rounded).bold()).fixedSize()
+            }
+            if isDetailTitle {
+                Text(runs).font(.system(.headline, design: .rounded).bold()).fixedSize()
+            }
+            if isDetailTitle {
+                Text(runs).font(.system(.callout, design: .rounded).bold()).fixedSize()
+            }
+            if isDetailTitle {
+                Text(runs).font(.system(.subheadline, design: .rounded).bold()).fixedSize()
+            }
+            if isDetailTitle {
+                Text(runs).font(.system(.footnote, design: .rounded).bold()).fixedSize()
+            }
+            if isDetailTitle {
+                Text(runs).font(.system(.caption, design: .rounded).bold()).fixedSize()
+            }
+            if isDetailTitle {
+                Text(runs).font(.system(.caption2, design: .rounded).bold()).fixedSize()
             }
             // Keep the hard breaks so a short suffix never joins the tail of an oversized run.
             Text(LargeTypeWrap.allowingWrap(runs) { _ in false })

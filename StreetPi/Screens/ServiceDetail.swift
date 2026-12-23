@@ -17,7 +17,7 @@ struct ServiceDetail: View {
         let report = readings.report(service)
         ControlScreen(wide: wide) {
             KickerLabel(text: service.section.rawValue)
-            ServiceLabel(title: service.rawValue, symbol: service.symbol)
+            ServiceLabel(title: service.rawValue, symbol: service.symbol, isDetailTitle: true)
                 .font(.system(.title, design: .rounded).bold())
                 .foregroundStyle(palette.ink)
                 .accessibilityAddTraits(.isHeader)
