@@ -242,6 +242,12 @@ final class ConnectionModeTests: XCTestCase {
         XCTAssertFalse(ConnectionMode.awayLive(gateway).allows(homeOnly))
         XCTAssertFalse(ConnectionMode.offline.allows(homeOnly))
         XCTAssertFalse(ConnectionMode.awayMailbox(mailbox).allows(homeOnly))
+        let allowList = HouseholdAction.homeWrite(.addAllowList(address: "https://fixture.local/allow.txt"))
+        XCTAssertTrue(ConnectionMode.home.allows(allowList))
+        XCTAssertFalse(ConnectionMode.awayLive(gateway).allows(allowList))
+        XCTAssertFalse(ConnectionMode.offline.allows(allowList))
+        XCTAssertFalse(ConnectionMode.awayMailbox(mailbox).allows(allowList))
+        XCTAssertTrue(ActionPolicy.confirmation(for: allowList).requiresFaceID)
     }
 
     func testFaceIDStaysOnPauseAndGravity() throws {

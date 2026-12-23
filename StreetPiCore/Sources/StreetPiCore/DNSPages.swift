@@ -25,7 +25,7 @@ public enum DNSPage: String, CaseIterable, Sendable, Equatable, Identifiable, Co
         case .clients: "Clients"
         case .groups: "Groups"
         case .domains: "Domains"
-        case .lists: "Block lists"
+        case .lists: "Lists"
         case .localNames: "Local names"
         case .upkeep: "Upkeep"
         }

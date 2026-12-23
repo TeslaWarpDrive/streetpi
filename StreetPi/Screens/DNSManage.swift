@@ -202,28 +202,29 @@ struct ListScreen: View {
     var wide: Bool
     var onAction: (HouseholdAction) -> Void
 
-    @State private var adding = false
+    @State private var adding: ListKind?
     @Environment(\.streetPiHomeWrites) private var homeWrites
     @Environment(\.streetPiReachable) private var reachable
 
     var body: some View {
         ControlScreen(wide: wide) {
-            ControlTitle(title: "Block lists", line: line, theme: theme)
+            ControlTitle(title: "Lists", line: line, theme: theme)
             if canEdit {
-                HomeActionButton(title: "Add a block list", theme: theme) { adding = true }
+                HomeActionButton(title: "Add a block list", theme: theme) { adding = .block }
+                HomeActionButton(title: "Add an allow list", theme: theme) { adding = .allow }
             }
             ForEach(lists) { list in
                 listRow(list)
             }
         }
-        .sheet(isPresented: $adding) {
+        .sheet(item: $adding) { kind in
             HomeFieldEditor(
-                title: "One block list",
+                title: kind.editorTitle,
                 line: "The Pi will download this list, then update the filter.",
-                prompt: "https://fixture.local/block.txt",
+                prompt: kind.prompt,
                 secondPrompt: nil,
                 theme: theme,
-                onSubmit: addList
+                onSubmit: { address, _ in add(address, kind: kind) }
             )
         }
     }
@@ -232,7 +233,7 @@ struct ListScreen: View {
 
     private var line: String {
         if canEdit {
-            return "Lists the filter uses. At home you can add, remove, or turn a block list off."
+            return "Lists the filter uses. At home you can add, remove, or turn a block or allow list off."
         }
         return "Lists the filter uses. This phone does not add, remove, or turn them off."
     }
@@ -242,31 +243,79 @@ struct ListScreen: View {
             NumberTile(
                 label: list.name,
                 number: list.statusWord,
-                line: list.host,
+                line: listLine(list),
                 theme: theme
             )
-            if canEdit, list.kind == "block" {
-                if list.enabled {
-                    HomeActionButton(title: "Turn off", theme: theme) {
-                        onAction(.homeWrite(.setBlockList(address: list.address, enabled: false)))
-                    }
-                    .accessibilityLabel("Turn off \(list.name)")
-                } else {
-                    HomeActionButton(title: "Turn on", theme: theme) {
-                        onAction(.homeWrite(.setBlockList(address: list.address, enabled: true)))
-                    }
-                    .accessibilityLabel("Turn on \(list.name)")
-                }
-                HomeActionButton(title: "Remove", theme: theme) {
-                    onAction(.homeWrite(.removeBlockList(address: list.address)))
-                }
-                .accessibilityLabel("Remove \(list.name)")
+            if canEdit, list.kind == "block" || list.kind == "allow" {
+                listButtons(list)
             }
         }
     }
 
-    private func addList(_ address: String, _: String) {
-        onAction(.homeWrite(.addBlockList(address: address)))
+    @ViewBuilder
+    private func listButtons(_ list: DNSListRow) -> some View {
+        if list.enabled {
+            HomeActionButton(title: "Turn off", theme: theme) {
+                setList(list, enabled: false)
+            }
+            .accessibilityLabel("Turn off \(kindWord(list)) \(list.name)")
+        } else {
+            HomeActionButton(title: "Turn on", theme: theme) {
+                setList(list, enabled: true)
+            }
+            .accessibilityLabel("Turn on \(kindWord(list)) \(list.name)")
+        }
+        HomeActionButton(title: "Remove", theme: theme) {
+            removeList(list)
+        }
+        .accessibilityLabel("Remove \(kindWord(list)) \(list.name)")
+    }
+
+    private func listLine(_ list: DNSListRow) -> String {
+        "\(kindWord(list).capitalized) list · \(list.host)"
+    }
+
+    private func kindWord(_ list: DNSListRow) -> String {
+        list.kind == "allow" ? "allow" : "block"
+    }
+
+    private func setList(_ list: DNSListRow, enabled: Bool) {
+        if list.kind == "allow" {
+            onAction(.homeWrite(.setAllowList(address: list.address, enabled: enabled)))
+        } else {
+            onAction(.homeWrite(.setBlockList(address: list.address, enabled: enabled)))
+        }
+    }
+
+    private func removeList(_ list: DNSListRow) {
+        if list.kind == "allow" {
+            onAction(.homeWrite(.removeAllowList(address: list.address)))
+        } else {
+            onAction(.homeWrite(.removeBlockList(address: list.address)))
+        }
+    }
+
+    private func add(_ address: String, kind: ListKind) {
+        if kind == .allow {
+            onAction(.homeWrite(.addAllowList(address: address)))
+        } else {
+            onAction(.homeWrite(.addBlockList(address: address)))
+        }
+    }
+}
+
+private enum ListKind: String, Identifiable {
+    case block
+    case allow
+
+    var id: String { rawValue }
+
+    var editorTitle: String {
+        self == .allow ? "One allow list" : "One block list"
+    }
+
+    var prompt: String {
+        self == .allow ? "https://fixture.local/allow.txt" : "https://fixture.local/block.txt"
     }
 }
 

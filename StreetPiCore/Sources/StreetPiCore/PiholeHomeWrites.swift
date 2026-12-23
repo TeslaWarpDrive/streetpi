@@ -66,10 +66,45 @@ public enum PiholeHomeWrites {
     }
 
     public static func addBlockList(address raw: String) -> PiholeRequest? {
+        addList(address: raw, kind: "block")
+    }
+
+    public static func addAllowList(address raw: String) -> PiholeRequest? {
+        addList(address: raw, kind: "allow")
+    }
+
+    public static func setBlockList(
+        address raw: String,
+        enabled: Bool,
+        comment: String?,
+        groups: [Int]
+    ) -> PiholeRequest? {
+        setList(address: raw, kind: "block", enabled: enabled, comment: comment, groups: groups)
+    }
+
+    public static func setAllowList(
+        address raw: String,
+        enabled: Bool,
+        comment: String?,
+        groups: [Int]
+    ) -> PiholeRequest? {
+        setList(address: raw, kind: "allow", enabled: enabled, comment: comment, groups: groups)
+    }
+
+    public static func removeBlockList(address raw: String) -> PiholeRequest? {
+        removeList(address: raw, kind: "block")
+    }
+
+    public static func removeAllowList(address raw: String) -> PiholeRequest? {
+        removeList(address: raw, kind: "allow")
+    }
+
+    /// Pi-hole v6 list writes. `type` is the required query parameter from the public lists spec.
+    private static func addList(address raw: String, kind: String) -> PiholeRequest? {
         guard let address = LocalNameDraft.listAddress(raw) else { return nil }
         return PiholeRequest(
             method: "POST",
-            path: "/api/lists?type=block",
+            path: "/api/lists?type=\(kind)",
             headers: [:],
             body: json([
                 "address": address,
@@ -80,8 +115,9 @@ public enum PiholeHomeWrites {
         )
     }
 
-    public static func setBlockList(
+    private static func setList(
         address raw: String,
+        kind: String,
         enabled: Bool,
         comment: String?,
         groups: [Int]
@@ -89,7 +125,7 @@ public enum PiholeHomeWrites {
         guard let address = LocalNameDraft.listAddress(raw) else { return nil }
         return PiholeRequest(
             method: "PUT",
-            path: "/api/lists/\(PiholePath.segment(address))?type=block",
+            path: "/api/lists/\(PiholePath.segment(address))?type=\(kind)",
             headers: [:],
             body: json([
                 "comment": comment as Any? ?? NSNull(),
@@ -99,11 +135,11 @@ public enum PiholeHomeWrites {
         )
     }
 
-    public static func removeBlockList(address raw: String) -> PiholeRequest? {
+    private static func removeList(address raw: String, kind: String) -> PiholeRequest? {
         guard let address = LocalNameDraft.listAddress(raw) else { return nil }
         return PiholeRequest(
             method: "DELETE",
-            path: "/api/lists/\(PiholePath.segment(address))?type=block",
+            path: "/api/lists/\(PiholePath.segment(address))?type=\(kind)",
             headers: [:],
             body: nil
         )

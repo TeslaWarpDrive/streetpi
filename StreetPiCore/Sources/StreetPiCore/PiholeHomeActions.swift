@@ -6,7 +6,7 @@ enum PiholeHomeActions {
         switch write {
         case .removeRule, .setRule:
             return try await ruleWrite(write, client: client)
-        case .addBlockList, .removeBlockList, .setBlockList:
+        case .addBlockList, .removeBlockList, .setBlockList, .addAllowList, .removeAllowList, .setAllowList:
             return try await listWrite(write, client: client)
         case .addGroup, .removeGroup, .setGroup:
             return try await groupWrite(write, client: client)
@@ -31,17 +31,53 @@ enum PiholeHomeActions {
     private static func listWrite(_ write: HomeWrite, client: PiholeClient) async throws -> ActionReceipt {
         switch write {
         case .addBlockList(let address):
-            return try await changeList(address, present: true, enabled: true, client: client) {
+            return try await changeList(
+                ListChange(address: address, kind: "block", present: true, enabled: true),
+                client: client
+            ) {
                 PiholeHomeWrites.addBlockList(address: address)
             }
         case .removeBlockList(let address):
-            return try await changeList(address, present: false, enabled: nil, client: client) {
+            return try await changeList(
+                ListChange(address: address, kind: "block", present: false, enabled: nil),
+                client: client
+            ) {
                 PiholeHomeWrites.removeBlockList(address: address)
             }
         case .setBlockList(let address, let enabled):
-            return try await changeList(address, present: true, enabled: enabled, client: client) {
+            return try await changeList(
+                ListChange(address: address, kind: "block", present: true, enabled: enabled),
+                client: client
+            ) {
                 let current = try await client.lists().first { $0.address == address && $0.kind == "block" }
                 return PiholeHomeWrites.setBlockList(
+                    address: address,
+                    enabled: enabled,
+                    comment: current?.comment,
+                    groups: current?.groups ?? [0]
+                )
+            }
+        case .addAllowList(let address):
+            return try await changeList(
+                ListChange(address: address, kind: "allow", present: true, enabled: true),
+                client: client
+            ) {
+                PiholeHomeWrites.addAllowList(address: address)
+            }
+        case .removeAllowList(let address):
+            return try await changeList(
+                ListChange(address: address, kind: "allow", present: false, enabled: nil),
+                client: client
+            ) {
+                PiholeHomeWrites.removeAllowList(address: address)
+            }
+        case .setAllowList(let address, let enabled):
+            return try await changeList(
+                ListChange(address: address, kind: "allow", present: true, enabled: enabled),
+                client: client
+            ) {
+                let current = try await client.lists().first { $0.address == address && $0.kind == "allow" }
+                return PiholeHomeWrites.setAllowList(
                     address: address,
                     enabled: enabled,
                     comment: current?.comment,
@@ -177,18 +213,16 @@ enum PiholeHomeActions {
     }
 
     private static func changeList(
-        _ address: String,
-        present: Bool,
-        enabled: Bool?,
+        _ change: ListChange,
         client: PiholeClient,
         request: () async throws -> PiholeRequest?
     ) async throws -> ActionReceipt {
         guard let built = try await request() else { throw PiholeProblem.notUnderstood }
         try await client.sendHome(built)
         let lists = try await client.lists()
-        let match = lists.first { $0.address == address && $0.kind == "block" }
-        if present {
-            guard let match, enabled == nil || match.enabled == enabled else {
+        let match = lists.first { $0.address == change.address && $0.kind == change.kind }
+        if change.present {
+            guard let match, change.enabled == nil || match.enabled == change.enabled else {
                 return PiholeActions.unconfirmed
             }
         } else if match != nil {
@@ -200,8 +234,9 @@ enum PiholeHomeActions {
         guard let after = try? await client.gravityMark(), after.lastUpdate > before.lastUpdate else {
             return PiholeActions.unconfirmed
         }
+        let title = change.kind == "allow" ? "Allow lists updated." : "Block lists updated."
         return ActionReceipt(
-            title: "Block lists updated.",
+            title: title,
             detail: "Checked the list on the Pi, then the new update time.",
             listsUpdatedAt: Date(timeIntervalSince1970: after.lastUpdate),
             reloadsDesk: true
@@ -289,4 +324,11 @@ enum PiholeHomeActions {
             reloadsDesk: true
         )
     }
+}
+
+private struct ListChange {
+    var address: String
+    var kind: String
+    var present: Bool
+    var enabled: Bool?
 }

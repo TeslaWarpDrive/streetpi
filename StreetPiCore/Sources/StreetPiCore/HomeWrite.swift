@@ -7,6 +7,9 @@ public enum HomeWrite: Sendable, Equatable {
     case addBlockList(address: String)
     case removeBlockList(address: String)
     case setBlockList(address: String, enabled: Bool)
+    case addAllowList(address: String)
+    case removeAllowList(address: String)
+    case setAllowList(address: String, enabled: Bool)
     case addGroup(named: String)
     case removeGroup(named: String)
     case setGroup(named: String, enabled: Bool)
@@ -34,6 +37,13 @@ public enum HomeWrite: Sendable, Equatable {
         case .removeBlockList(let address):
             return "\(address) will be removed from the block lists, then the lists will update."
         case .setBlockList(let address, let enabled):
+            let state = enabled ? "on" : "off"
+            return "\(address) will turn \(state), then the lists will update."
+        case .addAllowList(let address):
+            return "\(address) will be added to the allow lists, then the lists will update."
+        case .removeAllowList(let address):
+            return "\(address) will be removed from the allow lists, then the lists will update."
+        case .setAllowList(let address, let enabled):
             let state = enabled ? "on" : "off"
             return "\(address) will turn \(state), then the lists will update."
         case .addGroup(let name):

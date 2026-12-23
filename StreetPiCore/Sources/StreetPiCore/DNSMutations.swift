@@ -100,7 +100,7 @@ extension DNSDesk {
         switch write {
         case .removeRule, .setRule:
             applyRule(write)
-        case .addBlockList, .removeBlockList, .setBlockList:
+        case .addBlockList, .removeBlockList, .setBlockList, .addAllowList, .removeAllowList, .setAllowList:
             applyList(write)
         case .addGroup, .removeGroup, .setGroup:
             applyGroup(write)
@@ -128,13 +128,35 @@ extension DNSDesk {
         case .addBlockList(let address):
             lists.append(
                 DNSListRow(
-                    id: address, name: address, host: address, enabled: true, address: address, kind: "block"
+                    id: "block-\(address)",
+                    name: address,
+                    host: address,
+                    enabled: true,
+                    address: address,
+                    kind: "block"
+                )
+            )
+        case .addAllowList(let address):
+            lists.append(
+                DNSListRow(
+                    id: "allow-\(address)",
+                    name: address,
+                    host: address,
+                    enabled: true,
+                    address: address,
+                    kind: "allow"
                 )
             )
         case .removeBlockList(let address):
-            lists.removeAll { $0.address == address }
+            lists.removeAll { $0.address == address && $0.kind == "block" }
+        case .removeAllowList(let address):
+            lists.removeAll { $0.address == address && $0.kind == "allow" }
         case .setBlockList(let address, let enabled):
-            if let index = lists.firstIndex(where: { $0.address == address }) {
+            if let index = lists.firstIndex(where: { $0.address == address && $0.kind == "block" }) {
+                lists[index].enabled = enabled
+            }
+        case .setAllowList(let address, let enabled):
+            if let index = lists.firstIndex(where: { $0.address == address && $0.kind == "allow" }) {
                 lists[index].enabled = enabled
             }
         default:

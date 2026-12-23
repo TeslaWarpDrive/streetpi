@@ -121,6 +121,78 @@ final class HomeWriteTests: XCTestCase {
         XCTAssertTrue(transport.sent.contains { $0.path == "/api/lists?type=block" && $0.method == "POST" })
     }
 
+    func testAllowListUsesTheAllowPathThenGravity() async throws {
+        let remove = try XCTUnwrap(PiholeHomeWrites.removeAllowList(address: "https://fixture.local/allow.txt"))
+        XCTAssertEqual(remove.method, "DELETE")
+        XCTAssertEqual(remove.path, "/api/lists/https%3A%2F%2Ffixture.local%2Fallow.txt?type=allow")
+        XCTAssertFalse(remove.path.contains("type=block"))
+        let disable = try XCTUnwrap(
+            PiholeHomeWrites.setAllowList(
+                address: "https://fixture.local/allow.txt",
+                enabled: false,
+                comment: "House allow list",
+                groups: [0]
+            )
+        )
+        XCTAssertEqual(disable.method, "PUT")
+        XCTAssertEqual(disable.path, "/api/lists/https%3A%2F%2Ffixture.local%2Fallow.txt?type=allow")
+
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a","validity":1800}}"#),
+            .json(201, #"{"lists":[{"address":"https://fixture.local/open.txt","type":"allow"}]}"#),
+            .json(200, """
+            {"lists":[{"address":"https://fixture.local/open.txt","type":"allow","enabled":true}]}
+            """),
+            .json(200, #"{"gravity":{"last_update":100}}"#),
+            ScriptedPiholeTransport.Step(status: 200, body: Data("Gravity finished\n".utf8)),
+            .json(200, #"{"gravity":{"last_update":200}}"#),
+        ])
+        let receipt = try await PiholeActions.perform(
+            .homeWrite(.addAllowList(address: "https://fixture.local/open.txt")),
+            client: client(transport)
+        )
+        XCTAssertEqual(receipt.title, "Allow lists updated.")
+        XCTAssertEqual(receipt.listsUpdatedAt, Date(timeIntervalSince1970: 200))
+        XCTAssertEqual(
+            transport.sent.map { "\($0.method) \($0.path)" },
+            [
+                "POST /api/auth",
+                "POST /api/lists?type=allow",
+                "GET /api/lists",
+                "GET /api/stats/summary",
+                "POST /api/action/gravity",
+                "GET /api/stats/summary",
+            ]
+        )
+        XCTAssertFalse(transport.sent.contains { $0.path.contains("type=block") })
+        let kept = DNSDesk.houseFixture.applying(
+            .homeWrite(.removeAllowList(address: "https://fixture.local/allow.txt"))
+        )
+        XCTAssertFalse(kept.lists.contains { $0.kind == "allow" && $0.address == "https://fixture.local/allow.txt" })
+        XCTAssertTrue(kept.lists.contains { $0.kind == "block" })
+    }
+
+    func testARefusedAllowListWriteIsShown() async throws {
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a","validity":1800}}"#),
+            .json(403, #"{"error":{"key":"forbidden","message":"Forbidden","hint":null}}"#),
+        ])
+        do {
+            _ = try await PiholeActions.perform(
+                .homeWrite(.addAllowList(address: "https://fixture.local/open.txt")),
+                client: client(transport)
+            )
+            XCTFail("Expected Pi-hole to refuse the write")
+        } catch let problem as PiholeProblem {
+            XCTAssertEqual(problem, .refused)
+            XCTAssertTrue(problem.detail.contains("Nothing was changed"))
+        } catch {
+            XCTFail("Unexpected error")
+        }
+        XCTAssertEqual(transport.sent.map(\.path), ["/api/auth", "/api/lists?type=allow"])
+        XCTAssertFalse(transport.sent.contains { $0.path.contains("gravity") })
+    }
+
     func testFixtureDeskCanApplyAHomeWrite() {
         let removed = DNSDesk.houseFixture.applying(
             .homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: true))
