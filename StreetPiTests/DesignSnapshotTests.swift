@@ -320,9 +320,7 @@ final class DesignSnapshotTests: XCTestCase {
                 .environment(\.dynamicTypeSize, size.dynamicType)
                 .environment(\.streetPiStill, true)
                 recordSnapshot(
-                    of: view,
-                    layout: device.config,
-                    size: size,
+                    of: view, layout: device.config, size: size,
                     named: "dark-\(size.rawValue)-\(device.rawValue)",
                     testName: testName
                 )
@@ -712,7 +710,7 @@ extension DesignSnapshotTests {
         )
     }
 
-    private func assertArtifactMatrix<V: View>(of content: V, testName: String) {
+    func assertArtifactMatrix<V: View>(of content: V, testName: String) {
         for size in SnapshotScale.allCases {
             for device in SnapshotDevice.allCases {
                 let view = AfterglowScope { content }

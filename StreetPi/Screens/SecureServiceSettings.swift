@@ -3,9 +3,18 @@ import SwiftUI
 
 struct SecureServiceSettings: View {
     let service: SecureService
-    let title: String
-    let field: String
-    let explanation: String
+    private var title: String { service == .houseControl ? "House control" : "Home Assistant" }
+    private var field: String { service == .houseControl ? "Credential" : "Long-lived access token" }
+
+    private var explanation: String {
+        switch service {
+        case .houseControl:
+            "Use the secure address on the Pi for restarts, backups and monitor changes at home."
+        case .homeAssistant:
+            "Save the secure API address and token for future device readings. Device controls are unavailable."
+        }
+    }
+
     @Environment(SecureConnections.self) private var connections: SecureConnections?
     @State private var address = ""
     @State private var credential = ""

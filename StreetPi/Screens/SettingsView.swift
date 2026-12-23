@@ -130,10 +130,8 @@ struct SettingsView: View {
                 .controlPlate(theme: theme)
             piAddress
             statusPage
-            SecureServiceSettings(
-                service: .houseControl, title: "House control", field: "Credential",
-                explanation: "Use the secure address on the Pi for restarts, backups and monitor changes at home."
-            )
+            SecureServiceSettings(service: .houseControl)
+            SecureServiceSettings(service: .homeAssistant)
             AwayGatewaySection(theme: theme, form: gatewayForm)
             AwaySettingsSection(
                 theme: theme,

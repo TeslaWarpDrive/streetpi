@@ -87,8 +87,8 @@ public enum PiService: String, CaseIterable, Identifiable, Sendable {
         case .metadata:
             "This phone can check AIOMetadata. It cannot change posters, details, or Redis."
         case .assistant:
-            "The house dashboard uses HTTP. Pi Stats won’t send a login over that connection, "
-                + "and it cannot control devices from this page."
+            "Settings accepts only HTTPS for the Home Assistant API. Kuma checks the server. "
+                + "This phone cannot control devices."
         case .homeKit:
             "This phone can check the bridges. It cannot pair an accessory."
         case .matter:

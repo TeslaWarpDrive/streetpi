@@ -1,4 +1,5 @@
 import StreetPiCore
+import SwiftUI
 import XCTest
 @testable import StreetPi
 
@@ -9,6 +10,17 @@ extension DesignSnapshotTests {
         for service in PiService.allCases {
             let slug = service.rawValue.lowercased().replacingOccurrences(of: " ", with: "-")
             assertHomeDetail(.service(service), name: "pi-service-\(slug)", board: board)
+        }
+    }
+
+    func testSecureServiceSettings() throws {
+        let connections = SecureConnections(store: MemorySecretStore())
+        for service in SecureService.allCases {
+            try connections.save(service, address: "https://fixture.test", credential: "fake-for-tests")
+            assertArtifactMatrix(
+                of: ScrollView { SecureServiceSettings(service: service).padding() }.environment(connections),
+                testName: "settings-\(service.rawValue)"
+            )
         }
     }
 

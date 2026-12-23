@@ -3,6 +3,7 @@ import Foundation
 /// Store the origin and its credential together. Changing an origin always requires a new credential.
 public enum SecureService: String, Sendable, CaseIterable {
     case houseControl = "house.control"
+    case homeAssistant = "homeassistant.longLivedToken"
 
     public func save(address: String, credential: String, in store: any SecretStoring) throws {
         guard let settings = SecureEndpoint(address: address, credential: credential) else {
