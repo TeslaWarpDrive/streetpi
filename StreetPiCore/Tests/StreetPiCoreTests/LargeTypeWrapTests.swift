@@ -2,6 +2,23 @@ import XCTest
 @testable import StreetPiCore
 
 final class LargeTypeWrapTests: XCTestCase {
+    func testDomainLinesPreferDotsEvenWhenTheNextRunIsTooWide() {
+        let domain = "ads.example.test"
+        for columns in [7, 8, 11] {
+            let display = LargeTypeWrap.domainLines(domain) { $0.count <= columns }
+            XCTAssertEqual(display, "ads.\nexample.\ntest")
+        }
+        XCTAssertEqual(LargeTypeWrap.domainLines(domain) { $0.count <= 12 }, "ads.example.\ntest")
+        XCTAssertEqual(LargeTypeWrap.domainLines(domain) { $0.count <= 16 }, domain)
+    }
+
+    func testDomainLinesPreservePunctuationAndLongRuns() {
+        let domain = "cdn.very-long-host.example.test."
+        let display = LargeTypeWrap.domainLines(domain) { $0.count <= 8 }
+        XCTAssertEqual(display, "cdn.\nvery-long-host.\nexample.\ntest.")
+        XCTAssertEqual(display.replacingOccurrences(of: "\n", with: ""), domain)
+    }
+
     func testDomainBreaksAfterDots() {
         let wrapped = LargeTypeWrap.allowingWrap("ads.example.test")
         let pieces = wrapped.split(separator: "\u{200B}").map(String.init)

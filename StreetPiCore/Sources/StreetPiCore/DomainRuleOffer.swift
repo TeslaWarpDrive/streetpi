@@ -26,8 +26,13 @@ public struct DomainRuleOffer: Sendable, Equatable {
         let hasAllow = allowOn || allowOff
         let hasDeny = denyOn || denyOff
 
-        // An enabled allow still wins after a new deny, so Block would not change lookups.
-        let canBlock = !hasDeny && !allowOn
+        // Both kinds of allow beat an exact deny. Only an exact rule occupies the exact key.
+        let allowWins = allowOn || rules.contains { rule in
+            guard !rule.exact, !rule.denied, rule.enabled,
+                  let regex = try? NSRegularExpression(pattern: rule.name) else { return false }
+            return regex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
+        }
+        let canBlock = !hasDeny && !allowWins
         let canAllow = !hasAllow
 
         return DomainRuleOffer(
@@ -36,7 +41,7 @@ public struct DomainRuleOffer: Sendable, Equatable {
             canAllow: canAllow,
             note: note(
                 name: name,
-                allowOn: allowOn,
+                allowWins: allowWins,
                 allowOff: allowOff,
                 denyOn: denyOn,
                 denyOff: denyOff
@@ -56,12 +61,12 @@ public struct DomainRuleOffer: Sendable, Equatable {
 
     private static func note(
         name: String,
-        allowOn: Bool,
+        allowWins: Bool,
         allowOff: Bool,
         denyOn: Bool,
         denyOff: Bool
     ) -> String? {
-        if allowOn {
+        if allowWins {
             return "An allow rule already lets \(name) through."
         }
         if allowOff && denyOff {

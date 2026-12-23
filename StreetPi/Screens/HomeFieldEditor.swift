@@ -3,7 +3,25 @@ import SwiftUI
 
 struct HomeFieldEditor: View {
     enum RequiredFields {
-        case none, first, both
+        case first, both
+        case editing(saved: String)
+
+        var initialFirst: String {
+            if case .editing(let saved) = self { return saved }
+            return ""
+        }
+
+        func allowsReview(first: String, second: String) -> Bool {
+            let submitted = first.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch self {
+            case .first:
+                return !submitted.isEmpty
+            case .both:
+                return !submitted.isEmpty && !second.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            case .editing(let saved):
+                return first != saved && submitted != saved
+            }
+        }
     }
 
     var title: String
@@ -30,13 +48,14 @@ struct HomeFieldEditor: View {
         self.prompt = prompt
         self.secondPrompt = secondPrompt
         self.requiredFields = requiredFields
+        _first = State(initialValue: requiredFields.initialFirst)
         self.theme = theme
         self.refusal = refusal
         self.onSubmit = onSubmit
     }
 
     @Environment(\.dismiss) private var dismiss
-    @State private var first = ""
+    @State private var first: String
     @State private var second = ""
 
     var body: some View {
@@ -84,9 +103,7 @@ struct HomeFieldEditor: View {
     }
 
     private var canSubmit: Bool {
-        if requiredFields != .none, trimmedFirst.isEmpty { return false }
-        if requiredFields == .both, trimmedSecond.isEmpty { return false }
-        return draftRefusal == nil
+        requiredFields.allowsReview(first: first, second: second) && draftRefusal == nil
     }
 
     private func field(_ text: Binding<String>, prompt: String, label: String) -> some View {

@@ -61,6 +61,59 @@ final class HomeNavigationTests: XCTestCase {
         }
     }
 
+    func testMonitoringHeaderGrowsOnTheSmallPhoneAtLargestType() {
+        let kicker = KickerLabel(text: PiService.Section.monitoring.rawValue)
+            .environment(\.dynamicTypeSize, .accessibility5)
+        let host = UIHostingController(rootView: kicker)
+        let wide = host.sizeThatFits(in: CGSize(width: 720, height: 568))
+        let narrow = host.sizeThatFits(in: CGSize(width: 320 - 2 * Rhythm.page, height: 568))
+        XCTAssertGreaterThan(wide.height, 0)
+        XCTAssertGreaterThan(narrow.height, wide.height * 1.5)
+        XCTAssertLessThanOrEqual(narrow.width, 320 - 2 * Rhythm.page)
+    }
+
+    func testMediaFlowWrapsAtTitleSizeOnTheSmallPhoneAtLargestType() throws {
+        let service = PiService.proxy
+        var titleFrame: CGRect?
+        let shell = AppShell(
+            section: .home, screen: .ready(.healthyFixture), now: .streetFixtureNow,
+            onSection: { _ in }, statusBoard: StatusPageFixture.previewBoard(), initialHomePath: [.service(service)]
+        )
+        .environment(\.horizontalSizeClass, .compact)
+        .environment(\.dynamicTypeSize, .accessibility5)
+        .coordinateSpace(name: ClearanceSpace.name)
+        .environment(\.streetPiLayoutReport, { name, frame in
+            if name == "service-detail-title" { titleFrame = frame }
+        })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
+        window.rootViewController = UIHostingController(rootView: shell)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        settle(window)
+        let actual = try XCTUnwrap(titleFrame)
+        let expected = VStack(alignment: .leading, spacing: Rhythm.tight) {
+            Image(systemName: service.symbol)
+            Text("MediaFlow\nProxy").fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(.title, design: .rounded).bold())
+        .environment(\.dynamicTypeSize, .accessibility5)
+        let page = window.bounds.insetBy(dx: Rhythm.page, dy: 0)
+        let reference = UIHostingController(rootView: expected)
+        let wrapped = reference.sizeThatFits(in: page.size)
+        XCTAssertGreaterThanOrEqual(actual.minX, page.minX - 1)
+        XCTAssertLessThanOrEqual(actual.maxX, page.maxX + 1)
+        XCTAssertEqual(actual.height, wrapped.height, accuracy: 1)
+
+        let label = ServiceLabel(title: service.rawValue, symbol: service.symbol)
+            .font(.system(.title, design: .rounded).bold())
+            .environment(\.dynamicTypeSize, .accessibility5)
+        let wholeWords = reference.sizeThatFits(in: window.bounds.size)
+        let wider = UIHostingController(rootView: label).sizeThatFits(in: window.bounds.size)
+        XCTAssertEqual(wider.width, wholeWords.width, accuracy: 1)
+        XCTAssertEqual(wider.height, wholeWords.height, accuracy: 1)
+        XCTAssertGreaterThan(actual.height, wholeWords.height)
+    }
+
     func testNestedPiPageReturnsToPiBeforeHome() throws {
         let shell = AppShell(
             section: .home, screen: .ready(.healthyFixture), now: .streetFixtureNow,

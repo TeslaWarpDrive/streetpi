@@ -66,26 +66,37 @@ struct CompactFact: View {
 struct HouseGlance<Detail: View>: View {
     var title: String
     var symbol: String
+    var detailWidth: CGFloat? = nil
     @ViewBuilder var detail: () -> Detail
 
     @Environment(\.afterglowPalette) private var palette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let row = HStack(spacing: AfterglowShape.line) {
+            GlanceChip(symbol: symbol)
+            words.frame(idealWidth: detailWidth)
+        }
         Group {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: AfterglowShape.tight) {
-                    GlanceChip(symbol: symbol)
-                    words
+                stacked
+            } else if detailWidth != nil {
+                ViewThatFits(in: .horizontal) {
+                    row
+                    stacked
                 }
             } else {
-                HStack(alignment: .center, spacing: AfterglowShape.line) {
-                    GlanceChip(symbol: symbol)
-                    words
-                }
+                row
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: AfterglowShape.tight) {
+            GlanceChip(symbol: symbol)
+            words
+        }
     }
 
     private var words: some View {

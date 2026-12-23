@@ -34,24 +34,24 @@ struct ServiceSquareTile: View {
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(square.word)
-                    .font(.caption)
-                    .foregroundStyle(palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                FittingText(
+                    text: square.word,
+                    color: palette.secondary,
+                    style: .caption1,
+                    weight: .regular,
+                    identifier: "service-status",
+                    breaksWords: false
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 3)
             .padding(.vertical, AfterglowShape.line)
             .frame(maxWidth: .infinity, minHeight: readsAsSquare ? squareSide : nil, alignment: .top)
             .background(palette.panel, in: RoundedRectangle(cornerRadius: AfterglowShape.tile, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: AfterglowShape.tile, style: .continuous)
                     .strokeBorder(palette.hairline, lineWidth: 1)
-            }
-            .background(alignment: .topLeading) {
-                SpokenMark(text: square.word)
-                    .frame(width: 1, height: 1)
-                    .accessibilityHidden(true)
             }
         }
         .buttonStyle(.plain)

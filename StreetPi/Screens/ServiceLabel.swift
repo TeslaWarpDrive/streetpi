@@ -13,8 +13,7 @@ struct ServiceLabel: View {
             VStack(alignment: .leading, spacing: Rhythm.tight) {
                 Image(systemName: symbol)
                     .accessibilityHidden(true)
-                Text(LargeTypeWrap.allowingWrap(title))
-                    .fixedSize(horizontal: false, vertical: true)
+                accessibleTitle
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(title)
@@ -22,6 +21,23 @@ struct ServiceLabel: View {
             Label(title.replacingOccurrences(of: ".", with: ".\u{200B}"), systemImage: symbol)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(title)
+        }
+    }
+
+    @ViewBuilder
+    private var accessibleTitle: some View {
+        if title.split(separator: " ").count == 2 {
+            let lines = title.replacingOccurrences(of: " ", with: "\n")
+            ViewThatFits(in: .horizontal) {
+                Text(title).fixedSize()
+                Text(lines).fixedSize()
+                // Keep the word boundary even when a single word needs another line.
+                Text(LargeTypeWrap.allowingWrap(lines) { _ in false })
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            Text(LargeTypeWrap.allowingWrap(title))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

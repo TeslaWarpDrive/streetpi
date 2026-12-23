@@ -7,6 +7,26 @@ import Foundation
 /// stops Text from hyphenating that run. A run the row cannot hold may break
 /// between characters, and it never gains a hyphen.
 public enum LargeTypeWrap {
+    /// Start each dot-delimited run on a fresh line if it won't fit beside the previous one.
+    /// Character wrapping can then split an oversized run using the full line width.
+    public static func domainLines(_ domain: String, fits: (String) -> Bool) -> String {
+        var lines: [String] = []
+        var line = ""
+        var start = domain.startIndex
+        while start < domain.endIndex {
+            let end = domain[start...].firstIndex(of: ".").map { domain.index(after: $0) } ?? domain.endIndex
+            let run = domain[start..<end]
+            if !line.isEmpty && !fits(line + run) {
+                lines.append(line)
+                line = ""
+            }
+            line += run
+            start = end
+        }
+        lines.append(line)
+        return lines.joined(separator: "\n")
+    }
+
     /// `runFits` is true when that whole run, including a trailing separator, fits on the row.
     /// The default keeps every run whole, because a wide row may be able to hold it.
     public static func allowingWrap(

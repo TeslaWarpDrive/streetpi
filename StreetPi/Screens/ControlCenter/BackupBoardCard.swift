@@ -6,24 +6,26 @@ struct BackupBoardCard: View {
     var onOpen: () -> Void
 
     @Environment(\.afterglowPalette) private var palette
+    // Leave room for "unavailable" beside the chip, or put the chip above the words.
+    @ScaledMetric(relativeTo: .subheadline) private var detailWidth: CGFloat = 84
 
     var body: some View {
         Button(action: onOpen) {
             BoardPanel {
-                HouseGlance(title: "Backups", symbol: "externaldrive.badge.timemachine") {
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(palette.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                HouseGlance(title: "Backups", symbol: "externaldrive.badge.timemachine", detailWidth: detailWidth) {
+                    FittingText(
+                        text: detail,
+                        color: palette.secondary,
+                        style: .subheadline,
+                        weight: .regular,
+                        identifier: "backup-status",
+                        breaksWords: false
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .buttonStyle(.plain)
-        .background(alignment: .topLeading) {
-            SpokenMark(text: detail)
-                .frame(width: 1, height: 1)
-                .accessibilityHidden(true)
-        }
         .accessibilityLabel("Backups. \(detail)")
     }
 

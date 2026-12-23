@@ -21,6 +21,7 @@ struct ServiceDetail: View {
                 .font(.system(.title, design: .rounded).bold())
                 .foregroundStyle(palette.ink)
                 .accessibilityAddTraits(.isHeader)
+                .reportsLayout("service-detail-title")
             Text(service.purpose)
                 .foregroundStyle(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)

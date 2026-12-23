@@ -34,9 +34,11 @@ struct DomainLogRow: View {
     @ViewBuilder
     private var domainName: some View {
         if dynamicTypeSize.isAccessibilitySize {
-            LargeTypeLabel(text: query.domain, monospaced: true, style: .headline, color: theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            LargeTypeLabel(
+                text: query.domain, monospaced: true, style: .headline, color: theme.ink, wrapsDomain: true
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             Text(query.domain)
                 .font(.headline.monospaced())

@@ -430,6 +430,15 @@ final class HomeWriteTests: XCTestCase {
         XCTAssertNil(PiholeHomeWrites.removeCNAME(record: " "))
     }
 
+    func testClientCommentConfirmationDistinguishesClearingWithoutShowingTheNote() {
+        for blank in ["", " \n "] {
+            let clear = HomeWrite.setClientComment(named: "192.0.2.1", comment: blank)
+            XCTAssertEqual(clear.confirmation, "The comment for 192.0.2.1 will be cleared.")
+        }
+        let change = HomeWrite.setClientComment(named: "192.0.2.1", comment: "Private note")
+        XCTAssertEqual(change.confirmation, "The comment for 192.0.2.1 will change.")
+    }
+
     func testClientCanBeAddedWithoutACommentAndAnExistingNoteCanBeCleared() async throws {
         let blank = ScriptedPiholeTransport.Step.json(200, #"{"clients":[{"client":"192.0.2.1","comment":null}]}"#)
         let transport = ScriptedPiholeTransport(steps: [

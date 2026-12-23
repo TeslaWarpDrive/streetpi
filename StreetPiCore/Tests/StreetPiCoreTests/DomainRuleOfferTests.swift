@@ -41,15 +41,39 @@ final class DomainRuleOfferTests: XCTestCase {
         XCTAssertFalse(offer.offersAllow(for: .blocked))
     }
 
-    func testRegexRulesLeaveBothExactActionsAvailable() throws {
+    func testRegexAllowOnlyPreventsBlockingWhenEnabled() throws {
+        let name = "news.example.test"
         for enabled in [false, true] {
-            let name = "ads.example.test"
-            let rules = [
-                DNSDomainRule(id: "deny", name: name, denied: true, exact: false, enabled: enabled),
-                DNSDomainRule(id: "allow", name: name, denied: false, exact: false, enabled: enabled)
-            ]
-            let offer = try XCTUnwrap(DomainRuleOffer.decide(named: name, rules: rules))
-            XCTAssertTrue(offer.canBlock)
+            let rule = DNSDomainRule(id: "allow", name: name, denied: false, exact: false, enabled: enabled)
+            let offer = try XCTUnwrap(DomainRuleOffer.decide(named: name, rules: [rule]))
+            XCTAssertEqual(offer.canBlock, !enabled)
+            XCTAssertEqual(offer.offersBlock(for: .allowed), !enabled)
+            XCTAssertTrue(offer.canAllow)
+            XCTAssertEqual(offer.note, enabled ? "An allow rule already lets news.example.test through." : nil)
+        }
+    }
+
+    func testRegexAllowMatchesNormalizedNameAndTakesPriorityOverExactDeny() throws {
+        let allow = DNSDomainRule(id: "allow", name: #"\.example\.test$"#, denied: false, exact: false, enabled: true)
+        let deny = DNSDomainRule(id: "deny", name: "news.example.test", denied: true, exact: true, enabled: true)
+        for rules in [[allow], [deny, allow]] {
+            let offer = try XCTUnwrap(DomainRuleOffer.decide(named: " News.Example.TEST ", rules: rules))
+            XCTAssertFalse(offer.canBlock)
+            XCTAssertTrue(offer.canAllow)
+            XCTAssertEqual(offer.note, "An allow rule already lets news.example.test through.")
+        }
+    }
+
+    func testRegexRulesLeaveBothExactActionsAvailable() throws {
+        let rules = [
+            DNSDomainRule(id: "deny", name: "news.example.test", denied: true, exact: false, enabled: true),
+            DNSDomainRule(id: "other", name: #"^ads\."#, denied: false, exact: false, enabled: true),
+            DNSDomainRule(id: "invalid", name: "[", denied: false, exact: false, enabled: true),
+            DNSDomainRule(id: "spaces", name: " news.example.test ", denied: false, exact: false, enabled: true)
+        ]
+        for rule in rules {
+            let offer = try XCTUnwrap(DomainRuleOffer.decide(named: "news.example.test", rules: [rule]))
+            XCTAssertTrue(offer.canBlock, rule.id)
             XCTAssertTrue(offer.canAllow)
             XCTAssertNil(offer.note)
         }

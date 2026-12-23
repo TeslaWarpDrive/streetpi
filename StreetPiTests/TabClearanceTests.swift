@@ -150,6 +150,7 @@ class ClearanceCase: XCTestCase {
         page: AppSection,
         scale: SnapshotScale,
         config: ViewImageConfig,
+        dnsPage: DNSPage? = nil,
         status: HouseStatusBoard? = nil,
         snapshot: HouseholdSnapshot? = nil
     ) -> UIWindow {
@@ -161,6 +162,7 @@ class ClearanceCase: XCTestCase {
             screen: .ready(snapshot ?? house),
             now: now,
             onSection: { _ in },
+            dnsPage: dnsPage,
             statusBoard: status
         )
         .preferredColorScheme(.dark)
@@ -535,6 +537,61 @@ final class TabClearanceTests: ClearanceCase {
         XCTAssertGreaterThan(singleLine.width, label.bounds.width)
         assertFullyDrawn(label)
         XCTAssertLessThanOrEqual(label.bounds.height, ceil(font.lineHeight * 2) + 1)
+    }
+
+    func testLargestLogDomainsBreakAfterDotsOnBothPhones() throws {
+        for phone in [ClearancePhone.smallPhone, .largePhone] {
+            for page in [DNSPage.queryLog, .liveLog] {
+                let window = host(
+                    page: .group(.adBlockerAndDNS), scale: .largest, config: phone.config, dnsPage: page
+                )
+                defer { window.isHidden = true }
+                let domain = try XCTUnwrap(labels(in: window).first {
+                    $0 is LargeTypeLine && $0.accessibilityLabel == "ads.example.test"
+                }, "\(phone) \(page)")
+                XCTAssertEqual(domain.text, "ads.\nexample.\ntest")
+                let attributes = try XCTUnwrap(domain.attributedText?.attributes(at: 0, effectiveRange: nil))
+                let paragraph = try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle)
+                XCTAssertEqual(paragraph.lineBreakMode, .byCharWrapping)
+                XCTAssertEqual(paragraph.hyphenationFactor, 0)
+                let rowWidth = window.bounds.width - 2 * (Rhythm.page + Rhythm.line)
+                XCTAssertEqual(domain.bounds.width, rowWidth, accuracy: 1)
+                assertFullyDrawn(domain)
+            }
+        }
+    }
+
+    func testNarrowHomeStatusesHaveRoomToWrapWithoutHyphenation() throws {
+        let config = ClearancePhone.smallPhone.config
+        let sample = host(page: .home, scale: .default, config: config)
+        defer { sample.isHidden = true }
+        let backup = try XCTUnwrap(label("backup-status", in: sample))
+        try assertWordWrapping(backup, sentence: "Copy time unavailable", word: "unavailable")
+
+        let degraded = host(
+            page: .home, scale: .default, config: config,
+            status: StatusPageFixture.previewBoard(now: now),
+            snapshot: StatusPageFixture.previewSnapshot(now: now)
+        )
+        defer { degraded.isHidden = true }
+        let streaming = try XCTUnwrap(labels(in: degraded).first {
+            $0.accessibilityIdentifier == "service-status" && $0.text == "Streaming is up."
+        })
+        try assertWordWrapping(streaming, sentence: "Streaming is up.", word: "Streaming")
+        let font = try XCTUnwrap(streaming.font)
+        XCTAssertEqual(streaming.bounds.height, font.lineHeight * 2, accuracy: 2)
+    }
+
+    private func assertWordWrapping(_ label: UILabel, sentence: String, word: String) throws {
+        XCTAssertEqual(label.text, sentence)
+        XCTAssertEqual(label.accessibilityLabel, sentence)
+        let attributes = try XCTUnwrap(label.attributedText?.attributes(at: 0, effectiveRange: nil))
+        let paragraph = try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle)
+        XCTAssertEqual(paragraph.lineBreakMode, .byWordWrapping)
+        XCTAssertEqual(paragraph.hyphenationFactor, 0)
+        let width = (word as NSString).size(withAttributes: attributes).width
+        XCTAssertGreaterThanOrEqual(label.bounds.width + 0.5, width)
+        assertFullyDrawn(label)
     }
 
     func testStreamingTitleStaysWhole() {

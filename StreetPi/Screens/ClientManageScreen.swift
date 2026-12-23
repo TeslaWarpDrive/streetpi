@@ -65,7 +65,7 @@ struct ClientManageScreen: View {
                 line: record.client,
                 prompt: "House",
                 secondPrompt: nil,
-                requiredFields: .none,
+                requiredFields: .editing(saved: record.comment ?? ""),
                 theme: theme,
                 onSubmit: { comment, _ in
                     onAction(.homeWrite(.setClientComment(named: record.client, comment: comment)))

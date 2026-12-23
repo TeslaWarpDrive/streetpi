@@ -57,7 +57,10 @@ public enum HomeWrite: Sendable, Equatable {
             return "The client record \(name) will be added."
         case .removeClient(let name):
             return "The client record \(name) will be removed."
-        case .setClientComment(let name, _):
+        case .setClientComment(let name, let comment):
+            if comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return "The comment for \(name) will be cleared."
+            }
             return "The comment for \(name) will change."
         case .addHost(let address, let hostname):
             return "\(hostname) will point at \(address) on the house Pi."
