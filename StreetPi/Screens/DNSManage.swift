@@ -28,7 +28,8 @@ struct ReadOnlyRows: View {
 }
 
 struct DomainScreen: View {
-    var domains: [NamedRow]
+    var rules: [DNSDomainRule]
+    var fallback: [NamedRow]
     var theme: StreetTheme
     var wide: Bool
     var onAction: (HouseholdAction) -> Void
@@ -51,21 +52,40 @@ struct DomainScreen: View {
                     .frame(minHeight: 44, alignment: .leading)
             }
             ControlGrid {
-                ForEach(domains) { row in
-                    DomainRuleRow(
-                        row: row,
-                        rules: domains,
-                        reachable: reachable,
-                        homeWrites: homeWrites,
-                        theme: theme,
-                        onAction: onAction
-                    )
+                if rules.isEmpty {
+                    ForEach(fallback) { row in
+                        DomainRuleRow(
+                            row: row,
+                            rule: nil,
+                            rules: fallback,
+                            reachable: reachable,
+                            homeWrites: homeWrites,
+                            theme: theme,
+                            onAction: onAction
+                        )
+                    }
+                } else {
+                    ForEach(rules) { rule in
+                        DomainRuleRow(
+                            row: rule.row,
+                            rule: rule,
+                            rules: namedRules,
+                            reachable: reachable,
+                            homeWrites: homeWrites,
+                            theme: theme,
+                            onAction: onAction
+                        )
+                    }
                 }
             }
         }
         .sheet(isPresented: $editing) {
-            DomainEditor(theme: theme, rules: domains, onAction: onAction)
+            DomainEditor(theme: theme, rules: namedRules, onAction: onAction)
         }
+    }
+
+    private var namedRules: [NamedRow] {
+        rules.isEmpty ? fallback : rules.map(\.row)
     }
 
     private var domainLine: String {

@@ -189,7 +189,7 @@ final class AwayStatusTests: XCTestCase {
         let writes: [HouseholdAction] = [
             .pauseAdBlocking(.thirtySeconds), .resumeAdBlocking, .blockDomain(named: "ads.example.test"),
             .allowDomain(named: "news.example.test"), .updateBlockLists, .signOutOfAdBlocker,
-            .homeWrite(.removeExactRule(named: "ads.example.test", denied: true)),
+            .homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: true)),
         ]
         XCTAssertTrue(writes.allSatisfy { !AwayGate.allows($0) })
         XCTAssertTrue(AwayGate.allows(.refresh))

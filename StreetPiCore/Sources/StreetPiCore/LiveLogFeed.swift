@@ -16,7 +16,7 @@ public enum LiveReadCopy {
         case .needsPassword, .needsSignIn, .refused, .notSetUp, .dnsOff, .certificateChanged, .pinKept,
              .busy, .gravityFailed, .untrusted, .rateLimited:
             problem.title
-        case .notUnderstood, .invalidDomain, .invalidPause:
+        case .notUnderstood, .invalidDomain, .invalidDraft, .invalidPause:
             fallback
         }
     }

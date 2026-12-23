@@ -4,7 +4,7 @@ import Foundation
 enum PiholeHomeActions {
     static func perform(_ write: HomeWrite, client: PiholeClient) async throws -> ActionReceipt {
         switch write {
-        case .removeExactRule, .setExactRule:
+        case .removeRule, .setRule:
             return try await ruleWrite(write, client: client)
         case .addBlockList, .removeBlockList, .setBlockList:
             return try await listWrite(write, client: client)
@@ -19,10 +19,10 @@ enum PiholeHomeActions {
 
     private static func ruleWrite(_ write: HomeWrite, client: PiholeClient) async throws -> ActionReceipt {
         switch write {
-        case .removeExactRule(let name, let denied):
-            return try await removeRule(name, denied: denied, client: client)
-        case .setExactRule(let name, let denied, let enabled):
-            return try await setRule(name, denied: denied, enabled: enabled, client: client)
+        case .removeRule(let name, let denied, let exact):
+            return try await removeRule(name, denied: denied, exact: exact, client: client)
+        case .setRule(let name, let denied, let exact, let enabled):
+            return try await setRule(name, denied: denied, exact: exact, enabled: enabled, client: client)
         default:
             throw PiholeProblem.notUnderstood
         }
@@ -127,45 +127,52 @@ enum PiholeHomeActions {
     }
 
     private static func removeRule(
-        _ raw: String, denied: Bool, client: PiholeClient
+        _ raw: String, denied: Bool, exact: Bool, client: PiholeClient
     ) async throws -> ActionReceipt {
-        guard let request = PiholeHomeWrites.removeExactRule(named: raw, denied: denied) else {
-            throw PiholeProblem.invalidDomain
-        }
+        guard let name = PiholeHomeWrites.ruleName(raw, exact: exact),
+              let request = PiholeHomeWrites.removeRule(named: name, denied: denied, exact: exact)
+        else { throw PiholeProblem.invalidDomain }
         try await client.sendHome(request)
-        let name = DomainName.normalized(raw) ?? raw
-        let found = try await client.exactRule(named: name, denied: denied)
+        let found = try await client.domainRule(named: name, denied: denied, exact: exact)
         guard found == nil else { return PiholeActions.unconfirmed }
+        let kind = exact ? "Exact" : "Regex"
         return verified(
-            title: "Exact rule removed.",
+            title: "\(kind) rule removed.",
             detail: "Pi-hole no longer lists \(name).",
             domainName: name,
-            domainDetail: "Removed"
+            domainDetail: "Removed",
+            domainExact: exact
         )
     }
 
     private static func setRule(
-        _ raw: String, denied: Bool, enabled: Bool, client: PiholeClient
+        _ raw: String, denied: Bool, exact: Bool, enabled: Bool, client: PiholeClient
     ) async throws -> ActionReceipt {
-        guard let name = DomainName.normalized(raw) else { throw PiholeProblem.invalidDomain }
-        let current = try await client.exactRule(named: name, denied: denied)
-        guard let request = PiholeHomeWrites.setExactRule(
+        guard let name = PiholeHomeWrites.ruleName(raw, exact: exact) else {
+            throw PiholeProblem.invalidDomain
+        }
+        let current = try await client.domainRule(named: name, denied: denied, exact: exact)
+        guard let current, current.exact == exact else { return PiholeActions.unconfirmed }
+        guard let request = PiholeHomeWrites.setRule(
             named: name,
             denied: denied,
+            exact: exact,
             enabled: enabled,
-            comment: current?.comment,
-            groups: current?.groups ?? [0]
+            current: current
         ) else { throw PiholeProblem.invalidDomain }
         try await client.sendHome(request)
-        guard let fresh = try await client.exactRule(named: name, denied: denied),
+        guard let fresh = try await client.domainRule(named: name, denied: denied, exact: exact),
+              fresh.exact == exact,
               fresh.enabled == enabled
         else { return PiholeActions.unconfirmed }
         let word = denied ? "Blocked" : "Allowed"
+        let kind = exact ? "Exact" : "Regex"
         return verified(
-            title: enabled ? "Exact rule is on." : "Exact rule is off.",
+            title: enabled ? "\(kind) rule is on." : "\(kind) rule is off.",
             detail: "Pi-hole shows \(name) as \(enabled ? word : "\(word), off").",
             domainName: name,
-            domainDetail: enabled ? word : "\(word), off"
+            domainDetail: enabled ? word : "\(word), off",
+            domainExact: exact
         )
     }
 
@@ -208,7 +215,7 @@ enum PiholeHomeActions {
         client: PiholeClient,
         request: () async throws -> PiholeRequest?
     ) async throws -> ActionReceipt {
-        guard let built = try await request() else { throw PiholeProblem.notUnderstood }
+        guard let built = try await request() else { throw PiholeProblem.invalidDraft }
         try await client.sendHome(built)
         let groups = try await client.groupRecords()
         let match = groups.first { $0.name == name }
@@ -229,7 +236,7 @@ enum PiholeHomeActions {
         client: PiholeClient,
         request: () async throws -> PiholeRequest?
     ) async throws -> ActionReceipt {
-        guard let built = try await request() else { throw PiholeProblem.notUnderstood }
+        guard let built = try await request() else { throw PiholeProblem.invalidDraft }
         try await client.sendHome(built)
         let records = try await client.clientRecords()
         let match = records.first { $0.client == name }
@@ -270,13 +277,15 @@ enum PiholeHomeActions {
         title: String,
         detail: String,
         domainName: String? = nil,
-        domainDetail: String? = nil
+        domainDetail: String? = nil,
+        domainExact: Bool? = nil
     ) -> ActionReceipt {
         ActionReceipt(
             title: title,
             detail: detail,
             domainName: domainName,
             domainDetail: domainDetail,
+            domainExact: domainExact,
             reloadsDesk: true
         )
     }

@@ -3,14 +3,7 @@ import Foundation
 /// Home-only Pi-hole v6 writes. Paths come from the public FTL OpenAPI specs.
 public enum PiholeHomeWrites {
     public static func removeExactRule(named raw: String, denied: Bool) -> PiholeRequest? {
-        guard let name = DomainName.normalized(raw) else { return nil }
-        let type = denied ? "deny" : "allow"
-        return PiholeRequest(
-            method: "DELETE",
-            path: "/api/domains/\(type)/exact/\(PiholePath.segment(name))",
-            headers: [:],
-            body: nil
-        )
+        removeRule(named: raw, denied: denied, exact: true)
     }
 
     public static func setExactRule(
@@ -20,25 +13,56 @@ public enum PiholeHomeWrites {
         comment: String?,
         groups: [Int]
     ) -> PiholeRequest? {
-        guard let name = DomainName.normalized(raw) else { return nil }
-        let type = denied ? "deny" : "allow"
-        let body = json([
-            "comment": comment as Any? ?? NSNull(),
-            "groups": groups,
-            "enabled": enabled,
-        ])
-        return PiholeRequest(
-            method: "PUT",
-            path: "/api/domains/\(type)/exact/\(PiholePath.segment(name))",
-            headers: [:],
-            body: body
+        setRule(
+            named: raw,
+            denied: denied,
+            exact: true,
+            enabled: enabled,
+            current: DNSDomainRule(
+                id: raw, name: raw, denied: denied, exact: true, enabled: enabled,
+                comment: comment, groups: groups
+            )
         )
     }
 
     public static func readExactRule(named raw: String, denied: Bool) -> String? {
-        guard let name = DomainName.normalized(raw) else { return nil }
+        readRule(named: raw, denied: denied, exact: true)
+    }
+
+    public static func removeRule(named raw: String, denied: Bool, exact: Bool) -> PiholeRequest? {
+        guard let path = readRule(named: raw, denied: denied, exact: exact) else { return nil }
+        return PiholeRequest(method: "DELETE", path: path, headers: [:], body: nil)
+    }
+
+    public static func setRule(
+        named raw: String,
+        denied: Bool,
+        exact: Bool,
+        enabled: Bool,
+        current: DNSDomainRule
+    ) -> PiholeRequest? {
+        guard let path = readRule(named: raw, denied: denied, exact: exact) else { return nil }
+        let body = json([
+            "comment": current.comment as Any? ?? NSNull(),
+            "groups": current.groups,
+            "enabled": enabled,
+        ])
+        return PiholeRequest(method: "PUT", path: path, headers: [:], body: body)
+    }
+
+    public static func readRule(named raw: String, denied: Bool, exact: Bool) -> String? {
+        guard let name = ruleName(raw, exact: exact) else { return nil }
         let type = denied ? "deny" : "allow"
-        return "/api/domains/\(type)/exact/\(PiholePath.segment(name))"
+        let kind = exact ? "exact" : "regex"
+        return "/api/domains/\(type)/\(kind)/\(PiholePath.segment(name))"
+    }
+
+    /// Exact names are normalized. Regex text stays as Pi-hole stored it, including case.
+    public static func ruleName(_ raw: String, exact: Bool) -> String? {
+        if exact { return DomainName.normalized(raw) }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        return text
     }
 
     public static func addBlockList(address raw: String) -> PiholeRequest? {

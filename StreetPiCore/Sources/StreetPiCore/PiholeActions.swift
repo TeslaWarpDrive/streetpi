@@ -35,6 +35,7 @@ public enum PiholeActions {
                 _ = try await client.allow(domain: raw)
                 return await domainReceipt(raw, denied: false, client: client)
             case .homeWrite(let write):
+                if write.draftRefusal != nil { throw PiholeProblem.invalidDraft }
                 return try await PiholeHomeActions.perform(write, client: client)
             case .updateBlockLists:
                 let before = try await client.gravityMark()

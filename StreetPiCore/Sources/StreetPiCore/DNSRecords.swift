@@ -141,16 +141,27 @@ public enum LocalNameDraft {
     }
 
     public static func client(_ raw: String) -> String? {
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= 253, !text.contains(" ") else { return nil }
-        return text
+        clientRefusal(raw) == nil ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : nil
     }
 
     public static func group(_ raw: String) -> String? {
+        groupRefusal(raw) == nil ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+    }
+
+    public static func clientRefusal(_ raw: String) -> String? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...50).contains(text.count) else { return nil }
-        guard text != "Default" else { return nil }
-        return text
+        if text.isEmpty { return "Enter a client record." }
+        if text.contains(" ") { return "A client record cannot contain a space." }
+        if text.count > 253 { return "Use a client record of 253 characters or fewer." }
+        return nil
+    }
+
+    public static func groupRefusal(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return "Enter a group name." }
+        if text == "Default" { return "Default is already the house group. Choose another name." }
+        if text.count > 50 { return "Use a group name of 50 characters or fewer." }
+        return nil
     }
 
     public static func listAddress(_ raw: String) -> String? {

@@ -578,6 +578,11 @@ private extension RootView {
             noteRefusedAction()
             return
         }
+        if let reason = action.draftRefusal {
+            pending = nil
+            actionNotice = ActionNotice(title: "That change was not sent.", detail: reason, failed: true)
+            return
+        }
         sending = true
         defer { sending = false }
         if before == .wait {

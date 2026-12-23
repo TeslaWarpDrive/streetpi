@@ -7,7 +7,26 @@ struct HomeFieldEditor: View {
     var prompt: String
     var secondPrompt: String?
     var theme: StreetTheme
+    var refusal: ((String, String) -> String?)?
     var onSubmit: (String, String) -> Void
+
+    init(
+        title: String,
+        line: String,
+        prompt: String,
+        secondPrompt: String?,
+        theme: StreetTheme,
+        refusal: ((String, String) -> String?)? = nil,
+        onSubmit: @escaping (String, String) -> Void
+    ) {
+        self.title = title
+        self.line = line
+        self.prompt = prompt
+        self.secondPrompt = secondPrompt
+        self.theme = theme
+        self.refusal = refusal
+        self.onSubmit = onSubmit
+    }
 
     @Environment(\.dismiss) private var dismiss
     @State private var first = ""
@@ -20,6 +39,12 @@ struct HomeFieldEditor: View {
                 field($first, prompt: prompt, label: prompt)
                 if let secondPrompt {
                     field($second, prompt: secondPrompt, label: secondPrompt)
+                }
+                if let draftRefusal {
+                    Text(draftRefusal)
+                        .font(.subheadline)
+                        .foregroundStyle(theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Review this change", action: submit)
                     .font(.headline)
@@ -38,13 +63,23 @@ struct HomeFieldEditor: View {
         .preferredColorScheme(.dark)
     }
 
+    private var trimmedFirst: String {
+        first.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var trimmedSecond: String {
+        second.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var draftRefusal: String? {
+        guard !trimmedFirst.isEmpty else { return nil }
+        return refusal?(trimmedFirst, trimmedSecond)
+    }
+
     private var canSubmit: Bool {
-        let left = first.trimmingCharacters(in: .whitespacesAndNewlines)
-        if left.isEmpty { return false }
-        if secondPrompt != nil {
-            return !second.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-        return true
+        if trimmedFirst.isEmpty { return false }
+        if secondPrompt != nil, trimmedSecond.isEmpty { return false }
+        return draftRefusal == nil
     }
 
     private func field(_ text: Binding<String>, prompt: String, label: String) -> some View {
@@ -61,9 +96,6 @@ struct HomeFieldEditor: View {
     private func submit() {
         guard canSubmit else { return }
         dismiss()
-        onSubmit(
-            first.trimmingCharacters(in: .whitespacesAndNewlines),
-            second.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
+        onSubmit(trimmedFirst, trimmedSecond)
     }
 }

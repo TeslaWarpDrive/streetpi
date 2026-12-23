@@ -235,7 +235,9 @@ final class ConnectionModeTests: XCTestCase {
         }
         XCTAssertTrue(ConnectionMode.awayMailbox(mailbox).allows(.refresh))
         XCTAssertFalse(ConnectionMode.awayMailbox(mailbox).allows(.updateBlockLists))
-        let homeOnly = HouseholdAction.homeWrite(.removeExactRule(named: "ads.example.test", denied: true))
+        let homeOnly = HouseholdAction.homeWrite(
+            .removeRule(named: "ads.example.test", denied: true, exact: true)
+        )
         XCTAssertTrue(ConnectionMode.home.allows(homeOnly))
         XCTAssertFalse(ConnectionMode.awayLive(gateway).allows(homeOnly))
         XCTAssertFalse(ConnectionMode.offline.allows(homeOnly))

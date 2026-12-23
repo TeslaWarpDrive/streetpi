@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DomainRuleRow: View {
     var row: NamedRow
+    var rule: DNSDomainRule?
     var rules: [NamedRow]
     var reachable: Bool
     var homeWrites: Bool
@@ -12,7 +13,7 @@ struct DomainRuleRow: View {
     var body: some View {
         let offer = DomainRuleOffer.decide(named: row.name, rules: rules)
         VStack(alignment: .leading, spacing: Rhythm.line) {
-            PlainTile(title: row.name, line: row.detail, theme: theme)
+            PlainTile(title: row.name, line: line, theme: theme)
             if let offer {
                 if reachable, offer.canAllow {
                     HomeActionButton(title: "Allow", theme: theme) { allow(offer.name) }
@@ -21,9 +22,6 @@ struct DomainRuleRow: View {
                 if reachable, offer.canBlock {
                     HomeActionButton(title: "Block", theme: theme) { block(offer.name) }
                         .accessibilityLabel("Block \(offer.name)")
-                }
-                if homeWrites, reachable {
-                    homeRuleButtons(offer.name)
                 }
                 if let note = offer.note {
                     Text(note)
@@ -38,28 +36,46 @@ struct DomainRuleRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if let rule, homeWrites, reachable {
+                homeRuleButtons(rule)
+            }
         }
     }
 
+    private var line: String {
+        guard let rule, !rule.exact else { return row.detail }
+        return "\(row.detail) · Regex"
+    }
+
     @ViewBuilder
-    private func homeRuleButtons(_ name: String) -> some View {
-        let denied = row.detail.hasPrefix("Blocked")
-        let enabled = !row.detail.hasSuffix(", off")
-        if enabled {
+    private func homeRuleButtons(_ rule: DNSDomainRule) -> some View {
+        if rule.enabled {
             HomeActionButton(title: "Turn off", theme: theme) {
-                onAction(.homeWrite(.setExactRule(named: name, denied: denied, enabled: false)))
+                turn(rule, enabled: false)
             }
-            .accessibilityLabel("Turn off \(name)")
+            .accessibilityLabel("Turn off \(rule.name)")
         } else {
             HomeActionButton(title: "Turn on", theme: theme) {
-                onAction(.homeWrite(.setExactRule(named: name, denied: denied, enabled: true)))
+                turn(rule, enabled: true)
             }
-            .accessibilityLabel("Turn on \(name)")
+            .accessibilityLabel("Turn on \(rule.name)")
         }
         HomeActionButton(title: "Remove", theme: theme) {
-            onAction(.homeWrite(.removeExactRule(named: name, denied: denied)))
+            remove(rule)
         }
-        .accessibilityLabel("Remove \(name)")
+        .accessibilityLabel("Remove \(rule.name)")
+    }
+
+    private func turn(_ rule: DNSDomainRule, enabled: Bool) {
+        onAction(
+            .homeWrite(
+                .setRule(named: rule.name, denied: rule.denied, exact: rule.exact, enabled: enabled)
+            )
+        )
+    }
+
+    private func remove(_ rule: DNSDomainRule) {
+        onAction(.homeWrite(.removeRule(named: rule.name, denied: rule.denied, exact: rule.exact)))
     }
 
     private func allow(_ name: String) {

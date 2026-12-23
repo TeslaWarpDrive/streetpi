@@ -91,6 +91,7 @@ enum HouseBoard {
         PiholeProblem.needsSignIn.title,
         PiholeProblem.notUnderstood.title,
         PiholeProblem.invalidDomain.title,
+        PiholeProblem.invalidDraft.title,
         PiholeProblem.invalidPause.title,
         PiholeProblem.notSetUp.title,
         PiholeProblem.dnsOff.title,

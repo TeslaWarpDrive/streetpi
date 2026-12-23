@@ -30,9 +30,9 @@ extension DNSDesk {
         }
         if let name = receipt.domainName, let detail = receipt.domainDetail {
             if detail == "Removed" {
-                copy.domains.removeAll { DomainName.normalized($0.name) == DomainName.normalized(name) }
+                copy.removeNamedRule(name, exact: receipt.domainExact)
             } else {
-                copy.upsert(name, detail: detail)
+                copy.upsert(name, detail: detail, exact: receipt.domainExact)
             }
         }
         if let updated = receipt.listsUpdatedAt {
@@ -42,7 +42,16 @@ extension DNSDesk {
         return copy
     }
 
-    private mutating func upsert(_ name: String, detail: String) {
+    private mutating func upsert(_ name: String, detail: String, exact: Bool? = nil) {
+        if let exact {
+            var rules = domainRules
+            if let index = rules.firstIndex(where: { matches($0, name: name, exact: exact) }) {
+                rules[index].enabled = !detail.hasSuffix(", off")
+                domainRules = rules
+                domains = rules.map(\.row)
+                return
+            }
+        }
         if let index = domains.firstIndex(where: {
             $0.name == name && ($0.detail == detail || $0.detail == "\(detail), off")
         }) {
@@ -52,9 +61,28 @@ extension DNSDesk {
         }
     }
 
+    private mutating func removeNamedRule(_ name: String, exact: Bool?) {
+        if let exact {
+            let kept = domainRules.filter { !matches($0, name: name, exact: exact) }
+            domainRules = kept
+            domains = kept.map(\.row)
+            return
+        }
+        domains.removeAll { DomainName.normalized($0.name) == DomainName.normalized(name) }
+        domainRules.removeAll { DomainName.normalized($0.name) == DomainName.normalized(name) && $0.exact }
+    }
+
+    private func matches(_ rule: DNSDomainRule, name: String, exact: Bool) -> Bool {
+        guard rule.exact == exact else { return false }
+        if exact {
+            return DomainName.normalized(rule.name) == DomainName.normalized(name)
+        }
+        return rule.name == name
+    }
+
     private mutating func applyHome(_ write: HomeWrite) {
         switch write {
-        case .removeExactRule, .setExactRule:
+        case .removeRule, .setRule:
             applyRule(write)
         case .addBlockList, .removeBlockList, .setBlockList:
             applyList(write)
@@ -69,11 +97,11 @@ extension DNSDesk {
 
     private mutating func applyRule(_ write: HomeWrite) {
         switch write {
-        case .removeExactRule(let name, _):
-            domains.removeAll { DomainName.normalized($0.name) == DomainName.normalized(name) }
-        case .setExactRule(let name, let denied, let enabled):
+        case .removeRule(let name, _, let exact):
+            removeNamedRule(name, exact: exact)
+        case .setRule(let name, let denied, let exact, let enabled):
             let word = denied ? "Blocked" : "Allowed"
-            upsert(name, detail: enabled ? word : "\(word), off")
+            upsert(name, detail: enabled ? word : "\(word), off", exact: exact)
         default:
             break
         }

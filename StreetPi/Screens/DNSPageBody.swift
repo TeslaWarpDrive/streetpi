@@ -65,7 +65,13 @@ struct DNSPageBody: View {
                 onAction: onAction
             )
         case .domains:
-            DomainScreen(domains: desk.domains, theme: theme, wide: wide, onAction: onAction)
+            DomainScreen(
+                rules: desk.domainRules,
+                fallback: desk.domains,
+                theme: theme,
+                wide: wide,
+                onAction: onAction
+            )
         case .lists:
             ListScreen(lists: desk.lists, theme: theme, wide: wide, onAction: onAction)
         case .localNames:

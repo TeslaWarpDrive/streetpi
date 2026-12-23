@@ -13,6 +13,7 @@ public enum PiholeProblem: Error, Sendable, Equatable {
     case needsSignIn
     case notUnderstood
     case invalidDomain
+    case invalidDraft
     case invalidPause
     case notSetUp
     case dnsOff
@@ -36,6 +37,8 @@ public enum PiholeProblem: Error, Sendable, Equatable {
             "Sign in again."
         case .invalidDomain:
             "That name does not look right."
+        case .invalidDraft:
+            "That change was not sent."
         case .invalidPause:
             "Choose how long to pause."
         case .busy:
@@ -71,6 +74,8 @@ public enum PiholeProblem: Error, Sendable, Equatable {
             "The sign-in expired. This phone will ask again."
         case .invalidDomain:
             "Use a name like news.example.test."
+        case .invalidDraft:
+            "Nothing was changed."
         case .invalidPause:
             "Pick 30 seconds, 5 minutes, 30 minutes, or a custom length up to a day."
         case .busy:

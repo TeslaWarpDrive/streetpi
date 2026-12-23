@@ -172,7 +172,11 @@ public actor PiholeClient {
     }
 
     public func exactRule(named: String, denied: Bool) async throws -> DNSDomainRule? {
-        guard let path = PiholeHomeWrites.readExactRule(named: named, denied: denied) else {
+        try await domainRule(named: named, denied: denied, exact: true)
+    }
+
+    public func domainRule(named: String, denied: Bool, exact: Bool) async throws -> DNSDomainRule? {
+        guard let path = PiholeHomeWrites.readRule(named: named, denied: denied, exact: exact) else {
             throw PiholeProblem.invalidDomain
         }
         let response = try await perform(

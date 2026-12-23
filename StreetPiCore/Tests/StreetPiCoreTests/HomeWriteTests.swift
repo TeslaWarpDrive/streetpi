@@ -50,7 +50,7 @@ final class HomeWriteTests: XCTestCase {
             .json(200, #"{"domains":[]}"#),
         ])
         let receipt = try await PiholeActions.perform(
-            .homeWrite(.removeExactRule(named: "ads.example.test", denied: true)),
+            .homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: true)),
             client: client(transport)
         )
         XCTAssertEqual(receipt.title, "Exact rule removed.")
@@ -74,7 +74,7 @@ final class HomeWriteTests: XCTestCase {
             .json(200, #"{"domains":[{"domain":"ads.example.test","enabled":true}]}"#),
         ])
         let receipt = try await PiholeActions.perform(
-            .homeWrite(.setExactRule(named: "ads.example.test", denied: true, enabled: false)),
+            .homeWrite(.setRule(named: "ads.example.test", denied: true, exact: true, enabled: false)),
             client: client(transport)
         )
         XCTAssertTrue(receipt.pending)
@@ -123,11 +123,86 @@ final class HomeWriteTests: XCTestCase {
 
     func testFixtureDeskCanApplyAHomeWrite() {
         let removed = DNSDesk.houseFixture.applying(
-            .homeWrite(.removeExactRule(named: "ads.example.test", denied: true))
+            .homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: true))
         )
         XCTAssertFalse(removed.domains.contains { $0.name == "ads.example.test" })
         let group = DNSDesk.houseFixture.applying(.homeWrite(.addGroup(named: "Kids")))
         XCTAssertTrue(group.groupRecords.contains { $0.name == "Kids" })
+    }
+
+    func testARegexRuleIsNotSentToTheExactPath() async throws {
+        let regex = try XCTUnwrap(
+            PiholeHomeWrites.removeRule(named: "ads.example.test", denied: true, exact: false)
+        )
+        XCTAssertEqual(regex.path, "/api/domains/deny/regex/ads.example.test")
+        XCTAssertFalse(regex.path.contains("/exact/"))
+
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a","validity":1800}}"#),
+            .json(204, ""),
+            .json(200, #"{"domains":[]}"#),
+        ])
+        let receipt = try await PiholeActions.perform(
+            .homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: false)),
+            client: client(transport)
+        )
+        XCTAssertEqual(receipt.title, "Regex rule removed.")
+        XCTAssertFalse(receipt.pending)
+        XCTAssertEqual(receipt.domainExact, false)
+        XCTAssertEqual(
+            transport.sent.map { "\($0.method) \($0.path)" },
+            [
+                "POST /api/auth",
+                "DELETE /api/domains/deny/regex/ads.example.test",
+                "GET /api/domains/deny/regex/ads.example.test",
+            ]
+        )
+        XCTAssertFalse(transport.sent.contains { $0.path.contains("/exact/") })
+
+        var desk = DNSDesk.houseFixture
+        desk.domainRules.append(
+            DNSDomainRule(
+                id: "regex-ads", name: "ads.example.test", denied: true, exact: false, enabled: true
+            )
+        )
+        desk.domains = desk.domainRules.map(\.row)
+        let kept = desk.applying(
+            .homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: false))
+        )
+        XCTAssertTrue(kept.domainRules.contains { $0.exact && $0.name == "ads.example.test" })
+        XCTAssertFalse(kept.domainRules.contains { !$0.exact && $0.name == "ads.example.test" })
+    }
+
+    func testADraftThatNeverSendsIsRefused() async {
+        XCTAssertEqual(
+            HomeWrite.addGroup(named: "Default").draftRefusal,
+            "Default is already the house group. Choose another name."
+        )
+        XCTAssertEqual(
+            HomeWrite.addClient(named: "living room", comment: "House").draftRefusal,
+            "A client record cannot contain a space."
+        )
+        XCTAssertEqual(
+            HouseholdAction.homeWrite(.addGroup(named: "Default")).draftRefusal,
+            HomeWrite.addGroup(named: "Default").draftRefusal
+        )
+
+        let transport = ScriptedPiholeTransport(steps: [])
+        for write in [
+            HomeWrite.addGroup(named: "Default"),
+            .addClient(named: "living room", comment: "House"),
+        ] {
+            do {
+                _ = try await PiholeActions.perform(.homeWrite(write), client: client(transport))
+                XCTFail("Expected the draft to be refused before any send")
+            } catch let problem as PiholeProblem {
+                XCTAssertEqual(problem, .invalidDraft)
+                XCTAssertEqual(problem.title, "That change was not sent.")
+            } catch {
+                XCTFail("Unexpected error")
+            }
+        }
+        XCTAssertTrue(transport.sent.isEmpty)
     }
 
     private func client(_ transport: ScriptedPiholeTransport) -> PiholeClient {

@@ -54,6 +54,7 @@ struct ClientManageScreen: View {
                 prompt: "192.0.2.20",
                 secondPrompt: "Living room",
                 theme: theme,
+                refusal: { name, _ in LocalNameDraft.clientRefusal(name) },
                 onSubmit: addClient
             )
         }

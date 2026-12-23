@@ -7,6 +7,8 @@ public struct ActionReceipt: Sendable, Equatable {
     public var blocking: DNSBlocking?
     public var domainName: String?
     public var domainDetail: String?
+    /// Nil when the receipt is an exact-rule write from Block or Allow.
+    public var domainExact: Bool?
     public var listsUpdatedAt: Date?
     public var pending: Bool
     /// Home writes change lists the last poll already showed. The next desk read replaces them.
@@ -18,6 +20,7 @@ public struct ActionReceipt: Sendable, Equatable {
         blocking: DNSBlocking? = nil,
         domainName: String? = nil,
         domainDetail: String? = nil,
+        domainExact: Bool? = nil,
         listsUpdatedAt: Date? = nil,
         pending: Bool = false,
         reloadsDesk: Bool = false
@@ -27,6 +30,7 @@ public struct ActionReceipt: Sendable, Equatable {
         self.blocking = blocking
         self.domainName = domainName
         self.domainDetail = domainDetail
+        self.domainExact = domainExact
         self.listsUpdatedAt = listsUpdatedAt
         self.pending = pending
         self.reloadsDesk = reloadsDesk

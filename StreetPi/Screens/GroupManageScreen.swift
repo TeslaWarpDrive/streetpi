@@ -37,6 +37,7 @@ struct GroupManageScreen: View {
                 prompt: "Guests",
                 secondPrompt: nil,
                 theme: theme,
+                refusal: { name, _ in LocalNameDraft.groupRefusal(name) },
                 onSubmit: addGroup
             )
         }

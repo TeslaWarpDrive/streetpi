@@ -2,8 +2,8 @@ import Foundation
 
 /// Pi-hole writes the home session can already reach. The away allowlist does not permit them.
 public enum HomeWrite: Sendable, Equatable {
-    case removeExactRule(named: String, denied: Bool)
-    case setExactRule(named: String, denied: Bool, enabled: Bool)
+    case removeRule(named: String, denied: Bool, exact: Bool)
+    case setRule(named: String, denied: Bool, exact: Bool, enabled: Bool)
     case addBlockList(address: String)
     case removeBlockList(address: String)
     case setBlockList(address: String, enabled: Bool)
@@ -20,13 +20,15 @@ public enum HomeWrite: Sendable, Equatable {
 
     public var confirmation: String {
         switch self {
-        case .removeExactRule(let name, let denied):
+        case .removeRule(let name, let denied, let exact):
             let list = denied ? "block" : "allow"
-            return "The exact \(list) rule for \(name) will be removed for the whole house."
-        case .setExactRule(let name, let denied, let enabled):
+            let kind = exact ? "exact" : "regex"
+            return "The \(kind) \(list) rule for \(name) will be removed for the whole house."
+        case .setRule(let name, let denied, let exact, let enabled):
             let list = denied ? "block" : "allow"
+            let kind = exact ? "exact" : "regex"
             let state = enabled ? "on" : "off"
-            return "The exact \(list) rule for \(name) will turn \(state) for the whole house."
+            return "The \(kind) \(list) rule for \(name) will turn \(state) for the whole house."
         case .addBlockList(let address):
             return "\(address) will be added to the block lists, then the lists will update."
         case .removeBlockList(let address):
@@ -57,9 +59,26 @@ public enum HomeWrite: Sendable, Equatable {
             return "The other name \(record) will be removed."
         }
     }
+
+    /// Why this draft must not be confirmed or sent. Nil when the write can proceed.
+    public var draftRefusal: String? {
+        switch self {
+        case .addGroup(let name), .removeGroup(let name):
+            LocalNameDraft.groupRefusal(name)
+        case .addClient(let name, _), .removeClient(let name), .setClientComment(let name, _):
+            LocalNameDraft.clientRefusal(name)
+        default:
+            nil
+        }
+    }
 }
 
 extension HouseholdAction {
+    public var draftRefusal: String? {
+        if case .homeWrite(let write) = self { return write.draftRefusal }
+        return nil
+    }
+
     public var homeOnly: Bool {
         if case .homeWrite = self { return true }
         return false
