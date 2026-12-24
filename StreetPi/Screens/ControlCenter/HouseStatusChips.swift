@@ -24,7 +24,7 @@ struct HouseStatusChips: View {
                         Text("Monitors").bold()
                         FittingText(
                             text: count, color: palette.secondary, style: .subheadline, weight: .regular,
-                            identifier: "monitor-status", breaksWords: false
+                            identifier: "monitor-status"
                         )
                     }
                     chevron
@@ -47,7 +47,7 @@ struct HouseStatusChips: View {
                         Text(backups.figure == "Copied" ? "Backup copied" : "Backups").bold()
                         FittingText(
                             text: backup, color: palette.secondary, style: .subheadline, weight: .regular,
-                            identifier: "backup-status", breaksWords: false
+                            identifier: "backup-status"
                         )
                     }
                     chevron

@@ -4,7 +4,7 @@ import XCTest
 @testable import StreetPi
 
 extension TabClearanceTests {
-    func testLargestHomeNamesKeepNaturalLettering() throws {
+    func testLargestHomeNamesStayWholeOnOneLine() throws {
         let names: [(HistoryKind, String, MachineReading)] = [
             (.temperature, "Temperature", MachineReading(temperatureCelsius: 45)),
             (.processor, "Processor", MachineReading(cpuUsedFraction: 0.25)),
@@ -19,8 +19,11 @@ extension TabClearanceTests {
                 let window = host(page: .home, scale: .largest, config: device.config, snapshot: snapshot)
                 defer { window.isHidden = true }
                 let row = try XCTUnwrap(layoutFrames["home-meter-\(kind.rawValue)"])
+                let name = try XCTUnwrap(layoutFrames["home-name-\(kind.rawValue)"])
                 let check = try XCTUnwrap(layoutFrames["home-check-\(kind.rawValue)"])
-                try assertName("home-title", in: window, full: "BetteriHome", style: .largeTitle, width: row.width)
+                XCTAssertEqual(check.minX - name.maxX, 5, accuracy: 1)
+                XCTAssertEqual(check.midY, name.midY, accuracy: 1)
+                XCTAssertLessThanOrEqual(check.maxX, row.maxX)
                 try assertName(
                     "home-name-\(kind.rawValue)", in: window, full: full, style: .headline,
                     width: row.width - 20 - check.width - 5
@@ -37,28 +40,54 @@ extension TabClearanceTests {
         _ identifier: String, in window: UIWindow, full: String, style: UIFont.TextStyle, width: CGFloat
     ) throws {
         let label = try XCTUnwrap(label(identifier, in: window), identifier)
-        XCTAssertEqual(label.attributedText?.string, full)
-        XCTAssertEqual(label.numberOfLines, 0)
-        XCTAssertEqual(label.lineBreakMode, .byCharWrapping)
-        XCTAssertFalse(label.adjustsFontSizeToFitWidth)
-        let attributes = try XCTUnwrap(label.attributedText?.attributes(at: 0, effectiveRange: nil))
-        let paragraph = try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle)
-        XCTAssertEqual(paragraph.lineBreakMode, .byCharWrapping)
-        XCTAssertFalse(paragraph.usesDefaultHyphenation)
-        XCTAssertEqual(paragraph.hyphenationFactor, 0)
+        XCTAssertEqual(label.text, full)
+        XCTAssertEqual(label.accessibilityLabel, full)
+        XCTAssertEqual(label.numberOfLines, 1)
+        XCTAssertTrue(label.adjustsFontSizeToFitWidth)
 
         let traits = UITraitCollection(preferredContentSizeCategory: SnapshotScale.largest.category)
         let base = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
         let font = UIFont.systemFont(ofSize: base.pointSize, weight: style == .headline ? .semibold : .bold)
-        XCTAssertEqual(attributes[.font] as? UIFont, font)
+        XCTAssertEqual(label.font, font)
         let natural = (full as NSString).size(withAttributes: [.font: font]).width
         XCTAssertEqual(label.bounds.width, min(width, ceil(natural)), accuracy: 1, identifier)
-        if natural <= width {
-            XCTAssertEqual(label.bounds.height, font.lineHeight, accuracy: 2, identifier)
-        } else {
-            XCTAssertGreaterThanOrEqual(label.bounds.height + 1, 2 * font.lineHeight, identifier)
+        XCTAssertEqual(label.bounds.height, font.lineHeight, accuracy: 2, identifier)
+        // One line alone could still clip. The permitted font range must fit every letter.
+        XCTAssertGreaterThan(label.minimumScaleFactor, 0)
+        let smallest = font.withSize(font.pointSize * label.minimumScaleFactor)
+        let required = (full as NSString).size(withAttributes: [.font: smallest]).width
+        XCTAssertLessThanOrEqual(required, label.bounds.width + 1, identifier)
+    }
+
+    func testLargestHomeTitleClearsMore() throws {
+        for device in SnapshotDevice.allCases {
+            let window = host(page: .home, scale: .largest, config: device.config)
+            defer { window.isHidden = true }
+            let title = try XCTUnwrap(layoutFrames["home-title"])
+            let more = try XCTUnwrap(layoutFrames["home-more"])
+            let row = try XCTUnwrap(layoutFrames["home-meter-temperature"])
+            try assertName("home-title", in: window, full: "BetteriHome", style: .largeTitle, width: row.width)
+            XCTAssertGreaterThanOrEqual(more.width, 44)
+            XCTAssertGreaterThanOrEqual(more.height, 44)
+            XCTAssertGreaterThanOrEqual(min(title.minX, more.minX), row.minX - 1)
+            XCTAssertLessThanOrEqual(max(title.maxX, more.maxX), row.maxX + 1)
+            XCTAssertTrue(
+                more.minY >= title.maxY + AfterglowShape.tight - 1 ||
+                more.minX >= title.maxX + AfterglowShape.line - 1,
+                "\(device) More \(more) crowds the title \(title)"
+            )
         }
-        try assertDrawsCharacters(label, text: full, context: "\(full) at \(width) pt")
+    }
+
+    func testLargestHomeDestinationsWrapBetweenWords() throws {
+        for device in SnapshotDevice.allCases {
+            let window = host(page: .home, scale: .largest, config: device.config)
+            defer { window.isHidden = true }
+            let containers = try XCTUnwrap(label("home-containers-title", in: window))
+            try assertWordWrapping(containers, sentence: "Running containers (2)", word: "containers")
+            let services = try XCTUnwrap(label("home-services-title", in: window))
+            try assertWordWrapping(services, sentence: "Manage Pi services", word: "services")
+        }
     }
 
     func testSmallPhoneTitleAndSelectedMeter() throws {

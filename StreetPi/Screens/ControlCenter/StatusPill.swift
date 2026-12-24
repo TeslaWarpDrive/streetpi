@@ -58,8 +58,7 @@ struct StatusPill: View {
             color: palette.secondary,
             style: dynamicTypeSize.isAccessibilitySize ? .subheadline : .caption1,
             weight: .regular,
-            identifier: "checked-line",
-            breaksWords: false
+            identifier: "checked-line"
         )
         .fixedSize(horizontal: wraps == false, vertical: true)
         .frame(maxWidth: wraps ? .infinity : nil, alignment: .leading)

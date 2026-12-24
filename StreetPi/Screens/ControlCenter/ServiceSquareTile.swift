@@ -39,8 +39,7 @@ struct ServiceSquareTile: View {
                     color: palette.secondary,
                     style: .caption1,
                     weight: .regular,
-                    identifier: "service-status",
-                    breaksWords: false
+                    identifier: "service-status"
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

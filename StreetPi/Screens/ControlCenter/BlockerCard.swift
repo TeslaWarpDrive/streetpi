@@ -32,7 +32,7 @@ struct BlockerCard: View {
                         .foregroundStyle(palette.accent)
                     FittingText(
                         text: tile.fractionLine, color: palette.secondary, style: .subheadline,
-                        weight: .regular, identifier: "blocker-plain", breaksWords: false
+                        weight: .regular, identifier: "blocker-plain"
                     )
                 }
                 .fixedSize(horizontal: false, vertical: true)

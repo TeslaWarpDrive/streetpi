@@ -623,7 +623,7 @@ final class TabClearanceTests: ClearanceCase {
         }
     }
 
-    private func assertWordWrapping(_ label: UILabel, sentence: String, word: String) throws {
+    func assertWordWrapping(_ label: UILabel, sentence: String, word: String) throws {
         XCTAssertEqual(label.text, sentence)
         XCTAssertEqual(label.accessibilityLabel, sentence)
         let attributes = try XCTUnwrap(label.attributedText?.attributes(at: 0, effectiveRange: nil))

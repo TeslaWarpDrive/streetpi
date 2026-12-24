@@ -10,13 +10,15 @@ struct HouseTitleBar: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack {
-                title.fixedSize()
-                Spacer()
+            // ViewThatFits checks the ideal widths. Keep More fixed even during layout.
+            HStack(spacing: AfterglowShape.line) {
+                title
+                Spacer(minLength: 0)
                 more
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: AfterglowShape.tight) {
                 title
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 more
             }
         }
@@ -42,6 +44,7 @@ struct HouseTitleBar: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Circle())
         }
+        .fixedSize()
         .reportsLayout("home-more")
         if gate.usesSolidPlate {
             menu.background(palette.panelRaised, in: Circle())

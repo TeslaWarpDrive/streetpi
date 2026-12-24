@@ -36,11 +36,14 @@ struct HouseDestinations: View {
                     .reportsLayout("home-devices-card")
             }
             NavigationLink(value: HomeDestination.machine(.containers)) {
-                HouseLinkLabel(title: containerTitle, symbol: "shippingbox")
+                HouseLinkLabel(title: containerTitle, symbol: "shippingbox", identifier: "home-containers-title")
             }
             .reportsLayout("home-containers")
             NavigationLink(value: HomeDestination.services) {
-                HouseLinkLabel(title: "Manage Pi services", symbol: "square.grid.2x2")
+                HouseLinkLabel(
+                    title: "Manage Pi services", symbol: "square.grid.2x2",
+                    identifier: "home-services-title"
+                )
             }
             .accessibilityIdentifier("house-services")
             .reportsLayout("house-services")
