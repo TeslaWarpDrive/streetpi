@@ -24,10 +24,10 @@ struct HouseTitleBar: View {
     }
 
     private var title: some View {
-        Text("BetteriHome")
-            .font(.largeTitle.bold())
+        HomeWord.house(color: palette.ink)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
+            .reportsLayout("home-title")
     }
 
     @ViewBuilder
@@ -42,6 +42,7 @@ struct HouseTitleBar: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Circle())
         }
+        .reportsLayout("home-more")
         if gate.usesSolidPlate {
             menu.background(palette.panelRaised, in: Circle())
         } else if #available(iOS 26, *) {

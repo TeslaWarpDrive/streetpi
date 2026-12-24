@@ -17,21 +17,23 @@ struct HouseHome: View {
     let actionNotice: ActionNotice?
 
     @Environment(\.afterglowPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     // Follow the first available reading as data arrives, until a person chooses a meter.
     @State private var choice: HistoryKind?
 
     var body: some View {
+        let compact = !wide && typeSize < .xxLarge
         ScrollView {
             FitOfferedWidth(maxWidth: wide ? 1024 : nil) {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: compact ? AfterglowShape.tight : 10) {
                     HouseTitleBar(alertCount: machine.alerts.count, onAlerts: onAlerts, onSettings: onSettings)
                     if let actionNotice {
                         ActionNoticeBanner(notice: actionNotice, theme: .house)
                     }
                     StatusPill(title: board.headline, checkedLine: board.checkedLine, tone: board.tone)
                     HouseStatusChips(
-                        monitors: board.monitors, backups: board.backups,
+                        monitors: board.monitors, backups: board.backups, compact: compact,
                         onMonitors: onOpenMonitors, onBackups: { onOpen(.backups) }
                     )
                     if machineReading == nil {
@@ -53,7 +55,7 @@ struct HouseHome: View {
                     )
                 }
                 .padding(.horizontal, wide ? AfterglowShape.page : 16)
-                .padding(.top, AfterglowShape.tight)
+                .padding(.top, compact ? 0 : AfterglowShape.tight)
                 .padding(.bottom, AfterglowShape.block)
             }
         }

@@ -16,16 +16,16 @@ struct HomeMeterDetail: View {
         VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) {
                 HStack {
-                    title
+                    title.fixedSize()
                     Spacer(minLength: 8)
-                    range
+                    range.fixedSize()
                 }
                 VStack(alignment: .leading) {
                     title
                     range
                 }
             }
-            Label(current, systemImage: "waveform.path.ecg")
+            current
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(palette.ink)
             if let chartNote {
@@ -44,16 +44,25 @@ struct HomeMeterDetail: View {
         .overlay { shape.strokeBorder(palette.hairlineInteractive) }
     }
 
-    private var current: String {
+    @ViewBuilder
+    private var current: some View {
         if meter.id == .temperature, let value = meter.reading {
-            return "\(meter.figure) · \(PiWarmth.word(celsius: value))"
+            let warmth = PiWarmth.word(celsius: value)
+            ViewThatFits(in: .horizontal) {
+                Label("\(meter.figure) · \(warmth)", systemImage: "waveform.path.ecg")
+                    .fixedSize()
+                VStack(alignment: .leading, spacing: AfterglowShape.tight) {
+                    Label(meter.figure, systemImage: "waveform.path.ecg")
+                    Text(warmth)
+                }
+            }
+        } else {
+            Label(meter.figure, systemImage: "waveform.path.ecg")
         }
-        return meter.figure
     }
 
     private var title: some View {
-        Text(meter.id.title)
-            .font(.title2.bold())
+        HomeWord.detail(meter.id, color: palette.ink)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -66,19 +75,19 @@ struct HomeMeterDetail: View {
     }
 
     private var actions: some View {
-        let layout = typeSize.isAccessibilitySize
+        let layout = typeSize >= .xxLarge
             ? AnyLayout(VStackLayout(spacing: 10))
             : AnyLayout(HStackLayout(spacing: 10))
         let shape = RoundedRectangle(cornerRadius: 16)
         return layout {
             Button(action: onOpenPi) {
-                Label("Pi health", systemImage: "cpu")
+                actionLabel("Pi health", symbol: "cpu")
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .foregroundStyle(Color.black)
                     .background(palette.attention, in: shape)
             }
             Button(action: onAlerts) {
-                Label(alertCount > 0 ? "Alerts (\(alertCount))" : "Alerts", systemImage: "bell")
+                actionLabel(alertCount > 0 ? "Alerts (\(alertCount))" : "Alerts", symbol: "bell")
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .overlay { shape.strokeBorder(palette.secondary.opacity(0.6)) }
                     .contentShape(shape)
@@ -87,5 +96,16 @@ struct HomeMeterDetail: View {
         .buttonStyle(.plain)
         .font(.headline)
         .reportsLayout("home-meter-actions")
+    }
+
+    private func actionLabel(_ title: String, symbol: String) -> some View {
+        let label = Label(title, systemImage: symbol)
+        return ViewThatFits(in: .horizontal) {
+            label.fixedSize()
+            label.labelStyle(.titleOnly)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(typeSize.isAccessibilitySize ? AfterglowShape.line : 0)
     }
 }

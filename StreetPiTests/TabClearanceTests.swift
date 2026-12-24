@@ -39,7 +39,7 @@ private struct ClearanceTab {
 class ClearanceCase: XCTestCase {
     fileprivate let now = Date.streetFixtureNow
     fileprivate let house = HouseholdSnapshot.healthyFixture
-    fileprivate var layoutFrames: [String: CGRect] = [:]
+    private(set) var layoutFrames: [String: CGRect] = [:]
     private var layoutSession = UUID()
 
     fileprivate let tabWords: Set<String> = ["House", "Ad blocker", "Pi", "Settings", "Tab Bar"]
@@ -141,12 +141,12 @@ class ClearanceCase: XCTestCase {
         guard let scroll = mainScroll(in: window) else { return window.bounds }
         return scroll.convert(scroll.bounds, to: window).intersection(window.bounds)
     }
-    fileprivate func label(_ identifier: String, in window: UIWindow) -> UILabel? {
+    func label(_ identifier: String, in window: UIWindow) -> UILabel? {
         labels(in: window).first {
             $0.accessibilityIdentifier == identifier && $0.bounds.width > 2 && $0.bounds.height > 2
         }
     }
-    fileprivate func host(
+    func host(
         page: AppSection,
         scale: SnapshotScale,
         config: ViewImageConfig,
@@ -247,7 +247,7 @@ extension ClearanceCase {
             .filter { $0.bounds.height > window.bounds.height * 0.4 }
             .max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
     }
-    fileprivate func tabBarFrame(in window: UIWindow) -> CGRect? {
+    func tabBarFrame(in window: UIWindow) -> CGRect? {
         guard let bar = systemTabBars(in: window).first else { return nil }
         return bar.convert(bar.bounds, to: window)
     }
@@ -585,20 +585,23 @@ final class TabClearanceTests: ClearanceCase {
         }
     }
 
-    /// An automatic hyphen doesn't appear in label.text. Compare the actual drawing
-    /// with explicit whole lines at the same width, without a stored snapshot.
+    /// Compare explicit lines in memory because automatic hyphens don't appear in label.text.
     private func assertDraws(_ label: UILabel, lines: String, phone: ClearancePhone) throws {
         let context = "\(phone.rawValue) expected \(lines.debugDescription)"
-        var attributes = try XCTUnwrap(label.attributedText?.attributes(at: 0, effectiveRange: nil), context)
-        let font = try XCTUnwrap(attributes[.font] as? UIFont, context)
+        let font = try XCTUnwrap(label.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont, context)
         guard !label.bounds.isEmpty else { return XCTFail("Empty label: \(context)") }
         let rows = lines.components(separatedBy: "\n")
         for row in rows {
             let width = (row as NSString).size(withAttributes: [.font: font]).width
             XCTAssertLessThanOrEqual(width, label.bounds.width, context)
         }
-        assertFullyDrawn(label)
         XCTAssertEqual(label.bounds.height, font.lineHeight * CGFloat(rows.count), accuracy: 2, context)
+        try assertDrawsCharacters(label, text: lines, context: context)
+    }
+
+    func assertDrawsCharacters(_ label: UILabel, text: String, context: String) throws {
+        assertFullyDrawn(label)
+        var attributes = try XCTUnwrap(label.attributedText?.attributes(at: 0, effectiveRange: nil), context)
         // The reference must not inherit the line breaking behavior under test.
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .left
@@ -610,7 +613,7 @@ final class TabClearanceTests: ClearanceCase {
         reference.numberOfLines = 0
         reference.lineBreakMode = paragraph.lineBreakMode
         reference.lineBreakStrategy = paragraph.lineBreakStrategy
-        reference.attributedText = NSAttributedString(string: lines, attributes: attributes)
+        reference.attributedText = NSAttributedString(string: text, attributes: attributes)
         let renderer = UIGraphicsImageRenderer(bounds: label.bounds)
         let expected = renderer.image { _ in reference.drawText(in: reference.bounds) }
         let actual = renderer.image { _ in label.drawText(in: label.bounds) }

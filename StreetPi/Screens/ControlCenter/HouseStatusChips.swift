@@ -4,6 +4,7 @@ import SwiftUI
 struct HouseStatusChips: View {
     let monitors: MonitorTile
     let backups: BackupTile
+    let compact: Bool
     let onMonitors: () -> Void
     let onBackups: () -> Void
 
@@ -28,7 +29,8 @@ struct HouseStatusChips: View {
                     }
                     chevron
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                // On narrow phones leave the spare width for the longer backup description.
+                .frame(maxWidth: compact ? nil : .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .accessibilityLabel("Monitors. \(count)")

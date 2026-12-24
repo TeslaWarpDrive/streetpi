@@ -20,15 +20,16 @@ struct HomeMeterHistory: View {
             }
             .font(.subheadline.monospacedDigit())
             .foregroundStyle(palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .reportsLayout("home-day-stats")
+            .padding(.bottom, typeSize.isAccessibilitySize ? AfterglowShape.line : 0)
+
             HStack(alignment: .top) {
-                VStack(spacing: 6) {
+                VStack(spacing: typeSize.isAccessibilitySize ? AfterglowShape.panelPadding : AfterglowShape.tight) {
                     HomeTrend(meter: meter, color: palette.attention, detailed: true)
                         .reportsLayout("home-day-chart")
-                    HStack {
-                        Text("Earlier")
-                        Spacer(minLength: 8)
-                        Text("Later")
-                    }
+                    timeLabels
+                        .reportsLayout("home-day-times")
                 }
                 if !typeSize.isAccessibilitySize && stats.low < stats.peak.value {
                     VStack(alignment: .trailing) {
@@ -41,11 +42,26 @@ struct HomeMeterHistory: View {
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(true)
         } else {
             Text("No history for this meter yet.")
                 .font(.subheadline)
                 .foregroundStyle(palette.secondary)
+        }
+    }
+
+    private var timeLabels: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text("Earlier").fixedSize()
+                Spacer(minLength: 8)
+                Text("Later").fixedSize()
+            }
+            VStack(spacing: AfterglowShape.tight) {
+                Text("Earlier").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Later").frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 }
