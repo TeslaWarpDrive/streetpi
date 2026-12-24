@@ -45,9 +45,13 @@ struct FittingText: UIViewRepresentable {
         let base = UIFont.preferredFont(forTextStyle: style, compatibleWith: label.traitCollection)
         let font = UIFont.systemFont(ofSize: base.pointSize, weight: weight)
         let paragraph = NSMutableParagraphStyle()
+        paragraph.usesDefaultHyphenation = false
         paragraph.hyphenationFactor = 0
         paragraph.lineBreakMode = breaksWords ? .byCharWrapping : .byWordWrapping
+        paragraph.lineBreakStrategy = []
         paragraph.alignment = .left
+        label.lineBreakMode = paragraph.lineBreakMode
+        label.lineBreakStrategy = paragraph.lineBreakStrategy
         label.attributedText = NSAttributedString(
             string: text,
             attributes: [

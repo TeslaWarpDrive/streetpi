@@ -94,6 +94,7 @@ struct UnbrokenTitle: UIViewRepresentable {
         let label = WholeTitleLabel()
         label.numberOfLines = 0
         label.lineBreakMode = .byCharWrapping
+        label.lineBreakStrategy = []
         label.adjustsFontSizeToFitWidth = false
         label.adjustsFontForContentSizeCategory = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -119,7 +120,7 @@ struct UnbrokenTitle: UIViewRepresentable {
         return CGSize(width: layout.width, height: ceil(rect.height))
     }
 
-    /// Decide where to break at the preferred size, before fitting individual lines.
+    /// Use the same line breaks for SwiftUI measurement and the label's final bounds.
     fileprivate func fittedTitle(
         width proposedWidth: CGFloat?, traits: UITraitCollection
     ) -> (width: CGFloat, title: NSAttributedString) {
@@ -127,30 +128,32 @@ struct UnbrokenTitle: UIViewRepresentable {
         let weight: UIFont.Weight = bold ? .bold : .regular
         let preferred = UIFont.systemFont(ofSize: base.pointSize, weight: weight)
         let full = (text as NSString).size(withAttributes: [.font: preferred]).width
-        // Leave a point for rounding so a near fit cannot strand the final letter.
         let hasSlash = text.contains("/")
-        let margin: CGFloat = hasSlash ? 1 : 0
+        // Reserve room for rounding in both the proposed and final tile widths.
+        let margin: CGFloat = hasSlash ? 2 : 0
         let natural = ceil(full + margin)
         let width = min(proposedWidth ?? natural, natural)
         let available = width - margin
         let split = hasSlash && full > available
         let display = split ? text.replacingOccurrences(of: "/", with: "/\n") : text
 
-        // Scale only if a line still needs it. Accessibility sizes always wrap at full size.
+        // Fit individual lines only after choosing the breaks. Accessibility sizes stay full size.
         var font = preferred
         if width > 1, full > available, !traits.preferredContentSizeCategory.isAccessibilityCategory {
             let longest = display.components(separatedBy: "\n").map {
                 ($0 as NSString).size(withAttributes: [.font: preferred]).width
             }.max() ?? full
             if longest > available {
-                let scaled = max(base.pointSize * 0.7, base.pointSize * (width - 1) / longest)
-                font = UIFont.systemFont(ofSize: scaled, weight: weight)
+                let scale = max(0.7, min(available, width - 1) / longest)
+                font = UIFont.systemFont(ofSize: base.pointSize * scale, weight: weight)
             }
         }
 
         let paragraph = NSMutableParagraphStyle()
+        paragraph.usesDefaultHyphenation = false
         paragraph.hyphenationFactor = 0
         paragraph.lineBreakMode = .byCharWrapping
+        paragraph.lineBreakStrategy = []
         paragraph.alignment = alignment
         let title = NSAttributedString(
             string: display,

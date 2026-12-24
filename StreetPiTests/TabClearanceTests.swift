@@ -212,11 +212,10 @@ class ClearanceCase: XCTestCase {
 
 @MainActor
 extension ClearanceCase {
-    fileprivate func streamingLabel(in window: UIWindow) -> UILabel? {
-        labels(in: window).first { plain($0.text).contains("Streaming") }
-    }
-    fileprivate func labelTexts(in window: UIWindow) -> [String] {
-        labels(in: window).map { plain($0.text) }.filter { $0.isEmpty == false }
+    fileprivate func serviceLabel(_ identifier: String, text: String, in window: UIWindow) throws -> UILabel {
+        try XCTUnwrap(labels(in: window).first {
+            $0.accessibilityIdentifier == identifier && $0.accessibilityLabel == text
+        }, "Missing \(identifier) for \(text) at \(window.bounds.width) pt")
     }
     fileprivate func labels(in view: UIView) -> [UILabel] {
         var found: [UILabel] = []
@@ -526,17 +525,19 @@ final class TabClearanceTests: ClearanceCase {
             status: .notSetUp(), snapshot: .emptyFixture
         )
         defer { window.isHidden = true }
-        let label = try XCTUnwrap(labels(in: window).first {
-            $0.accessibilityIdentifier == "service-title" && $0.accessibilityLabel == "Internet/DNS"
-        })
-        XCTAssertEqual(label.attributedText?.string, "Internet/\nDNS")
-        let font = try XCTUnwrap(
-            label.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
-        )
-        let singleLine = ("Internet/DNS" as NSString).size(withAttributes: [.font: font])
-        XCTAssertGreaterThan(singleLine.width, label.bounds.width)
-        assertFullyDrawn(label)
-        XCTAssertLessThanOrEqual(label.bounds.height, ceil(font.lineHeight * 2) + 1)
+        try assertInternetTitle(in: window, phone: .smallPhone)
+    }
+
+    private func assertInternetTitle(in window: UIWindow, phone: ClearancePhone) throws {
+        let label = try serviceLabel("service-title", text: "Internet/DNS", in: window)
+        let caption = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: label.traitCollection)
+        let preferred = UIFont.systemFont(ofSize: caption.pointSize, weight: .bold)
+        let full = ("Internet/DNS" as NSString).size(withAttributes: [.font: preferred]).width
+        let fits = phone != .smallPhone && full + 2 <= label.bounds.width
+        let lines = fits ? "Internet/DNS" : "Internet/\nDNS"
+        XCTAssertEqual(label.attributedText?.string, lines, phone.rawValue)
+        XCTAssertEqual(label.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont, preferred)
+        try assertDraws(label, lines: lines, phone: phone)
     }
 
     func testLargestLogDomainsBreakAfterDotsOnBothPhones() throws {
@@ -562,24 +563,61 @@ final class TabClearanceTests: ClearanceCase {
     }
 
     func testNarrowHomeStatusesHaveRoomToWrapWithoutHyphenation() throws {
-        let config = ClearancePhone.smallPhone.config
-        let sample = host(page: .home, scale: .default, config: config)
+        let sample = host(page: .home, scale: .default, config: ClearancePhone.smallPhone.config)
         defer { sample.isHidden = true }
         let backup = try XCTUnwrap(label("backup-status", in: sample))
         try assertWordWrapping(backup, sentence: "Copy time unavailable", word: "unavailable")
 
-        let degraded = host(
-            page: .home, scale: .default, config: config,
-            status: StatusPageFixture.previewBoard(now: now),
-            snapshot: StatusPageFixture.previewSnapshot(now: now)
-        )
-        defer { degraded.isHidden = true }
-        let streaming = try XCTUnwrap(labels(in: degraded).first {
-            $0.accessibilityIdentifier == "service-status" && $0.text == "Streaming is up."
-        })
-        try assertWordWrapping(streaming, sentence: "Streaming is up.", word: "Streaming")
-        let font = try XCTUnwrap(streaming.font)
-        XCTAssertEqual(streaming.bounds.height, font.lineHeight * 2, accuracy: 2)
+        for phone in ClearancePhone.allCases {
+            let degraded = host(
+                page: .home, scale: .default, config: phone.config,
+                status: StatusPageFixture.previewBoard(now: now),
+                snapshot: StatusPageFixture.previewSnapshot(now: now)
+            )
+            defer { degraded.isHidden = true }
+            scrollToEnd(degraded)
+            try assertInternetTitle(in: degraded, phone: phone)
+            let streaming = try serviceLabel("service-status", text: "Streaming is up.", in: degraded)
+            try assertWordWrapping(streaming, sentence: "Streaming is up.", word: "Streaming")
+            let prefix = ("Streaming is" as NSString).size(withAttributes: [.font: try XCTUnwrap(streaming.font)])
+            let lines = prefix.width <= streaming.bounds.width ? "Streaming is\nup." : "Streaming\nis up."
+            try assertDraws(streaming, lines: lines, phone: phone)
+        }
+    }
+
+    /// An automatic hyphen doesn't appear in label.text. Compare the actual drawing
+    /// with explicit whole lines at the same width, without a stored snapshot.
+    private func assertDraws(_ label: UILabel, lines: String, phone: ClearancePhone) throws {
+        let context = "\(phone.rawValue) expected \(lines.debugDescription)"
+        var attributes = try XCTUnwrap(label.attributedText?.attributes(at: 0, effectiveRange: nil), context)
+        let font = try XCTUnwrap(attributes[.font] as? UIFont, context)
+        guard !label.bounds.isEmpty else { return XCTFail("Empty label: \(context)") }
+        let rows = lines.components(separatedBy: "\n")
+        for row in rows {
+            let width = (row as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(width, label.bounds.width, context)
+        }
+        assertFullyDrawn(label)
+        XCTAssertEqual(label.bounds.height, font.lineHeight * CGFloat(rows.count), accuracy: 2, context)
+        // The reference must not inherit the line breaking behavior under test.
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .left
+        paragraph.lineBreakMode = .byCharWrapping
+        paragraph.lineBreakStrategy = []
+        paragraph.usesDefaultHyphenation = false
+        attributes[.paragraphStyle] = paragraph
+        let reference = UILabel(frame: label.bounds)
+        reference.numberOfLines = 0
+        reference.lineBreakMode = paragraph.lineBreakMode
+        reference.lineBreakStrategy = paragraph.lineBreakStrategy
+        reference.attributedText = NSAttributedString(string: lines, attributes: attributes)
+        let renderer = UIGraphicsImageRenderer(bounds: label.bounds)
+        let expected = renderer.image { _ in reference.drawText(in: reference.bounds) }
+        let actual = renderer.image { _ in label.drawText(in: label.bounds) }
+        if let (message, attachments) = Diffing<UIImage>.image.diff(expected, actual) {
+            for attachment in attachments { add(attachment) }
+            XCTFail("\(context) — \(message)")
+        }
     }
 
     private func assertWordWrapping(_ label: UILabel, sentence: String, word: String) throws {
@@ -588,20 +626,21 @@ final class TabClearanceTests: ClearanceCase {
         let attributes = try XCTUnwrap(label.attributedText?.attributes(at: 0, effectiveRange: nil))
         let paragraph = try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle)
         XCTAssertEqual(paragraph.lineBreakMode, .byWordWrapping)
+        XCTAssertEqual(label.lineBreakMode, .byWordWrapping)
+        XCTAssertTrue(label.lineBreakStrategy.isEmpty)
+        XCTAssertTrue(paragraph.lineBreakStrategy.isEmpty)
+        XCTAssertFalse(paragraph.usesDefaultHyphenation)
         XCTAssertEqual(paragraph.hyphenationFactor, 0)
         let width = (word as NSString).size(withAttributes: attributes).width
         XCTAssertGreaterThanOrEqual(label.bounds.width + 0.5, width)
         assertFullyDrawn(label)
     }
 
-    func testStreamingTitleStaysWhole() {
+    func testStreamingTitleStaysWhole() throws {
         for scale in SnapshotScale.allCases {
             let window = host(page: .home, scale: scale, config: ClearancePhone.smallPhone.config)
-            guard let label = streamingLabel(in: window) else {
-                XCTFail("Streaming is not in the view. Saw: \(labelTexts(in: window).joined(separator: " | "))")
-                window.isHidden = true
-                continue
-            }
+            defer { window.isHidden = true }
+            let label = try serviceLabel("service-title", text: "Streaming", in: window)
             scrollIntoView(label, in: window)
             assertStreamingIsWhole(label, allowsWrap: scale == .largest)
             if let bar = tabBarFrame(in: window) {
@@ -610,7 +649,6 @@ final class TabClearanceTests: ClearanceCase {
             } else {
                 XCTFail("No tab bar")
             }
-            window.isHidden = true
         }
     }
     /// The status word and the checked line stay apart, and the checked line is fully drawn.
