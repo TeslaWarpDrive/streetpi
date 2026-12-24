@@ -75,6 +75,8 @@ final class HouseControlTests: XCTestCase {
         XCTAssertEqual(Set(HouseMonitor.catalog.map(\.id)).count, 28)
         XCTAssertEqual(HouseService.allCases.count, 12)
         XCTAssertEqual(HouseContainer.allCases.count, 10)
+        XCTAssertEqual(HouseControl.actions(for: .kuma), [.restartService(.kuma)])
+        XCTAssertEqual(HouseControl.restartContainer(.redis).monitors.map(\.id), ["streaming-container-redis"])
         XCTAssertEqual(HouseControl.actions(for: .letters), [])
         XCTAssertEqual(HouseControl.actions(for: .site), [])
         let actions = PiService.allCases.flatMap { HouseControl.actions(for: $0) }
@@ -195,8 +197,8 @@ final class HouseControlTests: XCTestCase {
             let result = await run(action, try client(ControlFixture(states: [running]), steps: steps))
             XCTAssertEqual(result, next > 10 && status == 1 ? .verified : .unconfirmed)
         }
-        let redis = page("Container: aiometadata_redis", section: "Streaming")
-        for group in ["aiometadata", "aiometadata_redis"] {
+        let redis = page("Container: redis", section: "Streaming")
+        for group in ["aiometadata", "redis"] {
             let charts = """
             {"charts":{"test":{"type":"cgroup_docker_\(group)","context":"cgroup.docker"}}}
             """
@@ -205,7 +207,11 @@ final class HouseControlTests: XCTestCase {
             let result = await run(.restartContainer(.redis), try client(fixture, steps: steps))
             XCTAssertEqual(result, group == "aiometadata" ? .unconfirmed : .verified)
             let calls = await fixture.calls
-            XCTAssertEqual(calls.last, "GET /api/v1/charts")
+            XCTAssertEqual(calls, [
+                "POST /house-control/containers/redis/restart",
+                "GET /house-control/containers/redis",
+                "GET /api/v1/charts",
+            ])
         }
     }
 

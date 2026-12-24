@@ -27,7 +27,7 @@ public enum HouseContainer: String, CaseIterable, Sendable {
     case aiostreams, mediaflow
     case caddy = "mediaflow-caddy"
     case aiometadata
-    case redis = "aiometadata_redis"
+    case redis
     case homeassistant
     case matter = "matter-server"
     case rustID = "rustdesk-hbbs-1"

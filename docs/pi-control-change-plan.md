@@ -8,7 +8,7 @@ Bradley approved preparing, not deploying, the change that would let the app man
 
 ## What the tree does today
 
-At home the phone talks to Pi-hole at `https://192.168.1.78/api` with the saved app password and `X-FTL-SID`, to Netdata at `http://192.168.1.78:19999` with no login, and to Kuma at `http://192.168.1.78:3001` for the public `house` status page. Away from home it calls `https://pistats.thestreetfam.com`. The gate at `127.0.0.1:8447` allows only the exact method and path pairs in `/agent/repos/streetpi/gateway/allowlist.json` and `/agent/repos/streetpi/gateway/Caddyfile`. Paths omit the query string. Anything else is 404. Mailbox and offline stay view-only.
+At home the phone talks to Pi-hole at `https://192.168.1.78/api` with the saved app password and `X-FTL-SID`, to Netdata at `http://192.168.1.78:19999` with no login, and to Kuma at `http://192.168.1.78:3001` for the public `house` status page. Away from home it calls `https://pistats.thestreetfam.com`. The gate at `127.0.0.1:8448` allows only the exact method and path pairs in `/agent/repos/streetpi/gateway/allowlist.json` and `/agent/repos/streetpi/gateway/Caddyfile`. Paths omit the query string. Anything else is 404. Mailbox and offline stay view-only.
 
 Away Pi-hole writes already on the live gate: pause, resume, add one exact deny, add one exact allow, and gravity. Verification reads for those writes are already allowed.
 
@@ -165,7 +165,7 @@ The closed set would be the service names the app already uses, plus any host pr
 
 ### What must change on the Pi
 
-Install the house control. It must be able to restart each named service and then report whether that service is running. Pi-hole, Unbound, Netdata, and Kuma are host services in the current checks. Streaming, Home Assistant, Matter, RustDesk, and the DuckDNS updater also have named containers; a service restart and a container restart may be the same act or two acts. That mapping is a Pi fact this tree does not record.
+Install the house control. It must be able to restart each named service and then report whether that service is running. Pi-hole, Unbound, and Netdata are host services in the current checks. Uptime Kuma runs in Docker with host networking. Its only restart target is the `kuma` service. Streaming, Home Assistant, Matter, RustDesk, and the DuckDNS updater also have named containers. A service restart and a container restart may be the same act or two acts. That mapping is a Pi fact this tree does not record.
 
 The control needs a credential. HTTPS on that listener is required before the app sends the credential, unless Bradley later accepts a home-LAN exception.
 
@@ -208,7 +208,7 @@ Named containers on the service pages:
 - `mediaflow`
 - `mediaflow-caddy`
 - `aiometadata`
-- `aiometadata_redis`
+- `redis`
 - `homeassistant`
 - `matter-server`
 - `rustdesk-hbbs-1`

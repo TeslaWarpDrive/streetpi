@@ -1,5 +1,5 @@
 # StreetPi away gateway for stock caddy:2. No plugins.
-# Socket is bind 127.0.0.1 port 8447. Site address is http://:8447
+# Socket is bind 127.0.0.1 port 8448. Site address is http://:8448
 # so cloudflared's Host pistats.thestreetfam.com matches a route.
 # Anything that is not a named allowlist matcher returns 404.
 # A missing Cf-Access-Jwt-Assertion header returns 403.
@@ -123,7 +123,7 @@
 	}
 }
 
-http://:8447 {
+http://:8448 {
 	bind 127.0.0.1
 	log {
 		output stdout
@@ -486,42 +486,42 @@ http://:8447 {
 	}
 	@control_containers_state {
 		method GET
-		vars_regexp {http.request.uri} ^/house-control/containers/(mediaflow-duckdns|aiostreams|mediaflow|mediaflow-caddy|aiometadata|aiometadata_redis|homeassistant|matter-server|rustdesk-hbbs-1|rustdesk-hbbr-1)$
+		vars_regexp {http.request.uri} ^/house-control/containers/(mediaflow-duckdns|aiostreams|mediaflow|mediaflow-caddy|aiometadata|redis|homeassistant|matter-server|rustdesk-hbbs-1|rustdesk-hbbr-1)$
 	}
 	handle @control_containers_state {
 		import house_control
 	}
 	@control_containers_restart {
 		method POST
-		vars_regexp {http.request.uri} ^/house-control/containers/(mediaflow-duckdns|aiostreams|mediaflow|mediaflow-caddy|aiometadata|aiometadata_redis|homeassistant|matter-server|rustdesk-hbbs-1|rustdesk-hbbr-1)/restart$
+		vars_regexp {http.request.uri} ^/house-control/containers/(mediaflow-duckdns|aiostreams|mediaflow|mediaflow-caddy|aiometadata|redis|homeassistant|matter-server|rustdesk-hbbs-1|rustdesk-hbbr-1)/restart$
 	}
 	handle @control_containers_restart {
 		import house_control
 	}
 	@control_monitors_state {
 		method GET
-		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-aiometadata_redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)$
+		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)$
 	}
 	handle @control_monitors_state {
 		import house_control
 	}
 	@control_monitors_pause {
 		method POST
-		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-aiometadata_redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/pause$
+		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/pause$
 	}
 	handle @control_monitors_pause {
 		import house_control
 	}
 	@control_monitors_resume {
 		method POST
-		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-aiometadata_redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/resume$
+		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/resume$
 	}
 	handle @control_monitors_resume {
 		import house_control
 	}
 	@control_monitors_force_check {
 		method POST
-		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-aiometadata_redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/force-check$
+		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/force-check$
 	}
 	handle @control_monitors_force_check {
 		import house_control

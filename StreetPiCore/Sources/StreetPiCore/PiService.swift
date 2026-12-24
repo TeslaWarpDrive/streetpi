@@ -154,7 +154,7 @@ public enum PiService: String, CaseIterable, Identifiable, Sendable {
             Monitor(.media, "AIOMetadata health (local)", .local),
             Monitor(.media, "AIOMetadata (public)", .external),
             Monitor(.media, "Container: aiometadata", .component),
-            Monitor(.media, "Container: aiometadata_redis", .component),
+            Monitor(.media, "Container: redis", .component),
         ]
         case .assistant: [
             Monitor(.homeAutomation, "Home Assistant", .service),

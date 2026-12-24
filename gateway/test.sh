@@ -114,7 +114,7 @@ for needle in (
     "header_up -X-FTL-SID",
     "admin off",
     "auto_https off",
-    "http://:8447",
+    "http://:8448",
     "log default",
     "bind 127.0.0.1",
     "max_size 4KB",
@@ -128,7 +128,7 @@ for needle in (
 ):
     if needle not in text:
         sys.exit(f"Caddyfile missing {needle}")
-if "http://127.0.0.1:8447" in text:
+if "http://127.0.0.1:8448" in text:
     sys.exit("site address still pins Host to 127.0.0.1")
 if text.count("request>headers delete") < 2:
     sys.exit("request headers must be dropped on the access log and the default log")
@@ -163,7 +163,7 @@ for needle in (
     if needle not in compose:
         sys.exit(f"compose.yaml missing {needle}")
 services = "pihole unbound duckdns netdata kuma aiostreams mediaflow aiometadata homeassistant homekit matter rustdesk"
-containers = ("mediaflow-duckdns aiostreams mediaflow mediaflow-caddy aiometadata aiometadata_redis "
+containers = ("mediaflow-duckdns aiostreams mediaflow mediaflow-caddy aiometadata redis "
               "homeassistant matter-server rustdesk-hbbs-1 rustdesk-hbbr-1")
 fixture = Path("../StreetPiCore/Sources/StreetPiCore/StatusPageFixture.swift").read_text()
 monitors = set()
@@ -376,7 +376,7 @@ docker run -d --name "$container" \
 	caddy:2 caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 started=1
 jwt='fake-jwt-not-a-secret'
-base='http://127.0.0.1:8447'
+base='http://127.0.0.1:8448'
 public_host=(-H 'Host: pistats.thestreetfam.com')
 for i in $(seq 1 50); do
 	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 \

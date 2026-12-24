@@ -32,7 +32,9 @@ All paths start with `/house-control`. No query, body, wildcard, arbitrary targe
 | Matter Server | `matter` |
 | RustDesk | `rustdesk` |
 
-The only containers are `mediaflow-duckdns`, `aiostreams`, `mediaflow`, `mediaflow-caddy`, `aiometadata`, `aiometadata_redis`, `homeassistant`, `matter-server`, `rustdesk-hbbs-1` and `rustdesk-hbbr-1`. The family sites and Letters with Lucy remain page checks.
+Uptime Kuma runs in Docker with host networking. Restart it through the `kuma` service route only.
+
+The only container restart targets are `mediaflow-duckdns`, `aiostreams`, `mediaflow`, `mediaflow-caddy`, `aiometadata`, `redis`, `homeassistant`, `matter-server`, `rustdesk-hbbs-1` and `rustdesk-hbbr-1`. The family sites and Letters with Lucy remain page checks.
 
 The only monitors are the 28 section and name pairs on the [house fixture](../StreetPiCore/Sources/StreetPiCore/StatusPageFixture.swift). Join section and name with a hyphen, lowercase, replace runs outside ASCII letters, digits and underscores with one hyphen and trim hyphens. For example, the Internet section's Unbound check maps to `internet-unbound`. Resolve the exact pair on the published `house` page on each request. Refuse missing and ambiguous matches. Never take a numeric ID from the caller. Kuma administration credentials stay on the Pi.
 

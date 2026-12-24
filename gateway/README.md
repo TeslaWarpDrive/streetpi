@@ -2,9 +2,9 @@
 
 This is the small gate on the Pi for away mode. Pi Keeper reviews it and deploys it. Nothing in this repository starts it, and nothing here changes the Pi, Cloudflare, or DNS.
 
-At home the phone talks to the Pi on the house network (`192.168.1.78`): Pi-hole on `https` port 443, Netdata on port 19999, and Uptime Kuma on port 3001. Away from home the phone calls `https://pistats.thestreetfam.com`. That name is already published by the Cloudflare Tunnel `pi-grok-stats`. Cloudflare Access checks the service token. `cloudflared` is set to protect the hostname with Access, so it checks the Access JWT and then connects to `http://127.0.0.1:8447` with Host `pistats.thestreetfam.com`.
+At home the phone talks to the Pi on the house network (`192.168.1.78`): Pi-hole on `https` port 443, Netdata on port 19999, and Uptime Kuma on port 3001. Away from home the phone calls `https://pistats.thestreetfam.com`. That name is already published by the Cloudflare Tunnel `pi-grok-stats`. Cloudflare Access checks the service token. `cloudflared` is set to protect the hostname with Access, so it checks the Access JWT and then connects to `http://127.0.0.1:8448` with Host `pistats.thestreetfam.com`.
 
-The gate is stock `caddy:2` with no plugins. The site address is `http://:8447`, so that Host matches. `bind 127.0.0.1` keeps the socket on `127.0.0.1`. It allows only the method and path pairs in `allowlist.json`. A `path` row matches an exact path. A `prefix` row requires one nonempty item after the final slash. Encoded slashes in a list URL stay inside that item. PUT and DELETE for individual host and CNAME records require exactly `?restart=false` to prevent a DNS restart. A missing query, a different value or any extra parameter returns 404. For other Pi-hole, Netdata and Kuma routes the gate ignores the query when matching and forwards it unchanged, including `type=block` and `type=allow`. Anything else is 404. A request with no `Cf-Access-Jwt-Assertion` header is 403. The gate checks that the header is present. It does not check the signature. The signature check is `cloudflared`'s job, which is why this socket stays on `127.0.0.1` and is not published on the LAN.
+The gate is stock `caddy:2` with no plugins. The site address is `http://:8448`, so that Host matches. `bind 127.0.0.1` keeps the socket on `127.0.0.1`. It allows only the method and path pairs in `allowlist.json`. A `path` row matches an exact path. A `prefix` row requires one nonempty item after the final slash. Encoded slashes in a list URL stay inside that item. PUT and DELETE for individual host and CNAME records require exactly `?restart=false` to prevent a DNS restart. A missing query, a different value or any extra parameter returns 404. For other Pi-hole, Netdata and Kuma routes the gate ignores the query when matching and forwards it unchanged, including `type=block` and `type=allow`. Anything else is 404. A request with no `Cf-Access-Jwt-Assertion` header is 403. The gate checks that the header is present. It does not check the signature. The signature check is `cloudflared`'s job, which is why this socket stays on `127.0.0.1` and is not published on the LAN.
 
 The prepared files allow Pi-hole rule edits and item reads for exact and regex rules on both lists. They also allow changes to block and allow lists, groups, clients, local hosts and CNAME records. Pi Keeper still needs to deploy the updated gate before these changes work on the live away connection. Mailbox and offline stay view-only. The phone checks each change with a fresh read and waits for a newer gravity timestamp after list changes. For added or enabled lists it then checks that Pi-hole has a usable copy, including a cached copy. The phone never reloads DNS.
 
@@ -24,8 +24,8 @@ The default `control_closed` handler returns 404 even for known targets. The `co
 
 1. Replace `<PIN-ME>` in `compose.yaml` with the digest of the `caddy:2` image you intend to run. `gateway/test.sh` uses the floating `caddy:2` tag on a dev machine so the placeholder does not have to be a real digest. Do not deploy the floating tag. A pull on 2026-11-01 resolved `caddy:2` to v2.11.7, digest `sha256:36c24ad91a7ff7bc4c87fe22bfa8df3c4b18da0773d73fc12ee2c52b98c0bb7e`. That observation is not a pin.
 2. Choose where the Pi-hole CA certificate lives on the Pi. Edit the volume line so that host path is mounted at `/etc/caddy/pihole-ca.pem`, read-only. The container path is fixed because the Caddyfile trusts that file. Mount the certificate only. Do not mount a private key. Do not commit the certificate or the key.
-3. Keep the socket on `127.0.0.1`. The site address is `http://:8447` and `bind 127.0.0.1` is the line that keeps it off other interfaces. Do not put the host back on the site address, or cloudflared's Host will match nothing. Do not listen on `0.0.0.0`, and do not publish the port in Compose. Host networking is there so the gate can reach the other listeners on the Pi, not so the LAN can reach the gate.
-4. Point the existing tunnel hostname `pistats.thestreetfam.com` at `http://127.0.0.1:8447`, and send that public name as Host. The hostname stays protected with Access. Use `127.0.0.1` in the origin URL. `localhost` can resolve to `::1`, and this socket is IPv4 only, so `http://localhost:8447` does not reach the gate. This repository does not make that change.
+3. Keep the socket on `127.0.0.1`. The site address is `http://:8448` and `bind 127.0.0.1` is the line that keeps it off other interfaces. Do not put the host back on the site address, or cloudflared's Host will match nothing. Do not listen on `0.0.0.0`, and do not publish the port in Compose. Host networking is there so the gate can reach the other listeners on the Pi, not so the LAN can reach the gate.
+4. Point the existing tunnel hostname `pistats.thestreetfam.com` at `http://127.0.0.1:8448`, and send that public name as Host. The hostname stays protected with Access. Use `127.0.0.1` in the origin URL. `localhost` can resolve to `::1`, and this socket is IPv4 only, so `http://localhost:8448` does not reach the gate. This repository does not make that change.
 5. On the Pi, confirm Pi-hole still requires a session for API calls from this machine:
 
 ```sh
@@ -35,7 +35,7 @@ pihole-FTL --config webserver.api.localAPIauth
 The output should be `true`. The gate connects to Pi-hole at `127.0.0.1`. When this is `false`, Pi-hole treats that connection as already allowed, and a call with no `X-FTL-SID` returns data. Leave it `true`.
 6. After `docker compose up`, run the "401 with no SID" check below before you add the rate limit or call the deploy done.
 
-The stock image's binary is owned by a non-root user and has `cap_net_bind_service` set on the file. Dropping every capability makes Linux refuse to start it (`operation not permitted`). Compose drops every capability and adds `NET_BIND_SERVICE` back only so that file can be executed. Port 8447 does not need it. `no-new-privileges` is set. The root filesystem is read-only. `/data`, `/config`, and `/tmp` are tmpfs. Memory is 64m, CPUs are 0.25, and the process limit is 64. The container restarts unless stopped. Docker keeps three 1m JSON log files.
+The stock image's binary is owned by a non-root user and has `cap_net_bind_service` set on the file. Dropping every capability makes Linux refuse to start it (`operation not permitted`). Compose drops every capability and adds `NET_BIND_SERVICE` back only so that file can be executed. Port 8448 does not need it. `no-new-privileges` is set. The root filesystem is read-only. `/data`, `/config`, and `/tmp` are tmpfs. Memory is 64m, CPUs are 0.25, and the process limit is 64. The container restarts unless stopped. Docker keeps three 1m JSON log files.
 
 ## Deploy
 
@@ -94,31 +94,31 @@ Call `127.0.0.1`. A name such as `localhost` can resolve to IPv6, and the gate d
 # No JWT. Host is the public name. Expect 403.
 curl -sS -o /dev/null -w '%{http_code}\n' \
   -H 'Host: pistats.thestreetfam.com' \
-  http://127.0.0.1:8447/healthz
+  http://127.0.0.1:8448/healthz
 
 # Header present. Expect 200 from the gate itself, body "ok".
 curl -sS -D - \
   -H 'Host: pistats.thestreetfam.com' \
   -H 'Cf-Access-Jwt-Assertion: present' \
-  http://127.0.0.1:8447/healthz
+  http://127.0.0.1:8448/healthz
 
 # Unknown path, header present. Expect 404, not an empty 200.
 curl -sS -o /dev/null -w '%{http_code}\n' \
   -H 'Host: pistats.thestreetfam.com' \
   -H 'Cf-Access-Jwt-Assertion: present' \
-  http://127.0.0.1:8447/admin/
+  http://127.0.0.1:8448/admin/
 
 # Pi-hole login info, header present. Expect the Pi-hole status, often 200.
 curl -sS -o /dev/null -w '%{http_code}\n' \
   -H 'Host: pistats.thestreetfam.com' \
   -H 'Cf-Access-Jwt-Assertion: present' \
-  http://127.0.0.1:8447/api/info/login
+  http://127.0.0.1:8448/api/info/login
 
 # JWT present, no X-FTL-SID. Expect 401 from Pi-hole when localAPIauth is true.
 curl -sS -o /dev/null -w '%{http_code}\n' \
   -H 'Host: pistats.thestreetfam.com' \
   -H 'Cf-Access-Jwt-Assertion: present' \
-  http://127.0.0.1:8447/api/stats/summary
+  http://127.0.0.1:8448/api/stats/summary
 ```
 
 The health response should include `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
@@ -139,7 +139,7 @@ From this directory:
 docker compose down
 ```
 
-That stops the listener on `127.0.0.1:8447`. Leave the tunnel `pi-grok-stats` in place. If the public name should stop answering, pause that hostname on the existing tunnel. Do not delete the tunnel, and do not change DNS, as part of undoing the gate. Disable the rate limit rule in Cloudflare if you want the free-plan slot back.
+That stops the listener on `127.0.0.1:8448`. Leave the tunnel `pi-grok-stats` in place. If the public name should stop answering, pause that hostname on the existing tunnel. Do not delete the tunnel, and do not change DNS, as part of undoing the gate. Disable the rate limit rule in Cloudflare if you want the free-plan slot back.
 
 ## Allowlist
 

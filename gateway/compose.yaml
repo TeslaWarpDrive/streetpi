@@ -17,7 +17,7 @@ services:
       - ALL
     # Stock caddy:2 sets cap_net_bind_service on /usr/bin/caddy. Linux
     # refuses to exec that file when the capability is not in the bounding
-    # set (the error is "operation not permitted"). Port 8447 does not use
+    # set (the error is "operation not permitted"). Port 8448 does not use
     # it. It is added back only so the binary can start.
     cap_add:
       - NET_BIND_SERVICE
