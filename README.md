@@ -1,6 +1,6 @@
-# Raspberry Pi Stats
+# BetteriHome
 
-Raspberry Pi Stats is a native iPhone and iPad app for the Street house. Under the icon the name is Pi Stats, because the full name truncates. One app, one experience. It says what the house is doing in plain English. The GitHub repository stays `streetpi`. The code modules stay `StreetPi` and `StreetPiCore`.
+BetteriHome 1.2.0 (4) is a native iPhone and iPad app for everyone in the Street house. It opens straight to Home. The icon label is BetteriHome. The GitHub repository stays `streetpi` and the code modules stay `StreetPi` and `StreetPiCore`.
 
 On home Wi-Fi the app talks straight to the Pi. Away from home it tries the live gateway, then the view-only [mailbox](#away-mode). Tests, previews, and snapshots use fixtures and never open a socket. See `RELEASE-NOTES.md` for what each sideload changed.
 
@@ -8,7 +8,7 @@ On home Wi-Fi the app talks straight to the Pi. Away from home it tries the live
 
 Open **House > Manage Pi services**. The attention filter shows services with a failed, missing, or old check. **Read Kuma** fetches the latest results. It does not start a new monitor run.
 
-- **Streaming.** Compare local, public, and container checks for AIOStreams, MediaFlow Proxy, and AIOMetadata. At home, **Test page** checks the HTTPS address from this device without credentials or redirects. A response does not prove playback works. Open the dashboard in Safari inside Pi Stats for the service's own controls. Pi Stats does not pass its credentials to Safari.
+- **Streaming.** Compare local, public, and container checks for AIOStreams, MediaFlow Proxy, and AIOMetadata. At home, **Test page** checks the HTTPS address from this device without credentials or redirects. A response does not prove playback works. Open the dashboard in Safari inside BetteriHome for the service's own controls. BetteriHome does not pass its credentials to Safari.
 - **Pi-hole.** Pause or resume blocking, or enter a domain to inspect its rules and last lookup. From the query log, allow a blocked name or block an allowed name when a new exact rule would take effect. From Domains, allow a blocked name. An exact allow takes priority over a block. Review a new exact allow or deny rule before sending it. **Upkeep** updates the block lists. On either live connection, Domains can also remove a rule or turn it off and back on, including a regex rule. Lists can add, remove, or turn a block list or an allow list off, then update. Add, remove, or turn groups on or off. Add or remove client records or edit their comments. Local names can be added or removed when the app password is allowed to write them. The mailbox and offline views stay read-only. Each change requires confirmation and Face ID. A separate read checks the switch and timer, the enabled rule, a newer list update time, or the matching list. If the app cannot verify the change, refresh before retrying. If Pi-hole refuses a write, the app shows that refusal. Try the site and check the query log to see what happened to the next lookup.
 - **Other services.** Open Netdata charts and container readings, inspect the backup check-in, or check DNS, smart home, and RustDesk monitors. Each service page says what this phone cannot change. The family sites and Letters with Lucy stay page checks.
 - **House control (prepared).** Settings starts empty. Saving a trusted HTTPS origin and its credential in Keychain makes the controls available at home. On a service page, restart that service or one of its listed containers. On Weekly SD backup, start the existing job. On Uptime Kuma, choose a house monitor to pause, resume or check once. Every change requires confirmation and Face ID. The app checks fresh state and independent readings before reporting success. A Pi-hole service restart goes through house control and never calls the Pi-hole DNS restart API.
@@ -19,7 +19,7 @@ Pi health is look-only. It shows the processor, temperature, memory, disk, and u
 
 ### Native streaming settings are blocked
 
-The repository names no HTTPS configuration API for AIOStreams, MediaFlow Proxy or AIOMetadata. Native changes to sources, sorting, filters, proxy settings, posters, details and Redis must wait for documented write and verification calls. Pi Stats does not submit dashboard forms. **Test page** and **Open dashboard** remain available at home only.
+The repository names no HTTPS configuration API for AIOStreams, MediaFlow Proxy or AIOMetadata. Native changes to sources, sorting, filters, proxy settings, posters, details and Redis must wait for documented write and verification calls. BetteriHome does not submit dashboard forms. **Test page** and **Open dashboard** remain available at home only.
 
 ### Home Assistant
 
@@ -81,13 +81,15 @@ Cloudflare can see the report in transit, and stores the newest report and a day
 
 ## Look
 
-Aurora, dark only. There is no light palette and no appearance switch. Home is a Briefing and ring gauges for Processor, Temperature, Memory, and Disk. The Porch card and the Lampblack bar meters are retired. The only gradient is the Aurora glow family: the Home aura, the ring arcs, and the headline accent word. The launch film is `StreetPi/Resources/launch-film.mp4`, silent and full-screen on the Aurora ground. Tap to skip. It fades into the Home aura. Reduce Motion shows the poster, then fades, and does not play the video. Replace that one file to change the film. Do not add a second video. `LaunchOverlay` is the seam.
+Home shows household status, monitor and backup checks, and a drawing of the Pi. Tap a part or its matching row to see Temperature, Processor, Memory, or Disk history. The two checks move together. The chart summarizes the available hourly readings from the last day. Open Pi health for the ring gauges or Alerts for the latest warnings. Below the chart, tap the ad blocker to open it or hold to request a pause when available.
+
+The app uses Aurora in dark mode only. Gradients are reserved for the Home aura, ring arcs, and headline accent word.
 
 Keep Home compact and good-looking. A vertical stack is fine when the content fits. When a screen has a lot of data, many stat cards, graphs, or other dense information, do not make it a long one-card column. Choose the arrangement that looks best for that amount of content. There is no fixed column count. Large text must wrap or scroll, and nothing truncates or overlaps. The Home screen follows this.
 
 Tabs are House, Ad blocker, Pi, and Settings. The iPad uses a sidebar.
 
-Closed decisions are in `docs/project-context.md`. The rules are in `AGENTS.md`. Version 1.0.0 still draws the earlier porch screens, in Aurora colors. This section is the rule from 2026-10-24.
+Closed decisions are in `docs/project-context.md`. The rules are in `AGENTS.md`.
 
 ## Layout
 

@@ -61,7 +61,8 @@ enum HouseBoard {
                 line: monitors.summary,
                 marks: monitors.rows.map { row in
                     MonitorMark(id: row.id, name: row.name, up: row.tone == .calm, word: row.state)
-                }
+                },
+                tone: monitors.tone
             )
         }
         if let backups = status.tiles.first(where: { $0.id == .backups }) {

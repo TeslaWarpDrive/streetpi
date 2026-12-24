@@ -706,7 +706,8 @@ final class TabClearanceTests: ClearanceCase {
         for device in [SnapshotDevice.pad, .padLandscape] {
             for scale in SnapshotScale.allCases {
                 let window = host(page: .home, scale: scale, config: device.config)
-                for name in ["home-blocker-card", "home-pi-card"] {
+                let rows = HomeMeter.order.map { "home-meter-\($0.rawValue)" }
+                for name in rows + ["home-blocker-card", "home-pi-card", "home-day-chart", "home-meter-actions"] {
                     guard let frame = layoutFrames[name] else {
                         XCTFail("\(device) \(scale): \(name) did not report its layout")
                         continue
@@ -728,8 +729,9 @@ final class TabClearanceTests: ClearanceCase {
         let reading = StatusPageFixture.previewSnapshot(now: now)
         let cards = [
             "home-blocker-card", "home-pi-card", "home-monitor-card", "home-backup-card",
-            "home-running-card", "home-devices-card", "house-services",
-        ]
+            "home-running-card", "home-devices-card", "home-containers", "house-services",
+            "home-day-chart", "home-meter-actions",
+        ] + HomeMeter.order.map { "home-meter-\($0.rawValue)" }
         for phone in ClearancePhone.allCases {
             for scale in SnapshotScale.allCases {
                 let context = "degraded \(phone.rawValue) \(scale.rawValue)"
@@ -751,13 +753,13 @@ final class TabClearanceTests: ClearanceCase {
                 }
                 scrollToEnd(window)
                 assertRestsAboveTabBar(
-                    "home-monitor-card",
+                    "home-containers",
                     in: window,
                     context,
                     requireOnScreen: scale == .default
                 )
                 assertRestsAboveTabBar(
-                    "home-backup-card",
+                    "house-services",
                     in: window,
                     context,
                     requireOnScreen: scale == .default

@@ -29,8 +29,9 @@ final class HouseBoardToneTests: XCTestCase {
         let tile = HouseStatusTile(id: .monitors, title: "Monitors", summary: "2 of 3 up", tone: .problem, rows: rows)
         let board = HouseBoard.make(screen: .ready(.healthyFixture), desk: .houseFixture, now: .streetFixtureNow)
         let status = HouseStatusBoard(tiles: [tile], services: [], isMissing: false)
-        let marks = HouseBoard.applying(status: status, to: board).monitors.marks
-        XCTAssertEqual(marks.map(\.up), [true, true, false])
+        let monitors = HouseBoard.applying(status: status, to: board).monitors
+        XCTAssertEqual(monitors.tone, .problem)
+        XCTAssertEqual(monitors.marks.map(\.up), [true, true, false])
     }
 
     /// A calm status page used to put "The house is up." back over the certificate sentence.

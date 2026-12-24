@@ -88,7 +88,7 @@ struct SettingsView: View {
             }
             ControlTitle(
                 title: "Settings",
-                line: "Raspberry Pi Stats is the same app for everyone in the house.",
+                line: "BetteriHome is the same app for everyone in the house.",
                 theme: theme
             )
             VStack(alignment: .leading, spacing: Rhythm.line) {
@@ -339,7 +339,7 @@ struct SettingsView: View {
     private var versionLine: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        guard short.isEmpty == false, build.isEmpty == false else { return "Raspberry Pi Stats" }
+        guard short.isEmpty == false, build.isEmpty == false else { return "BetteriHome" }
         return "Version \(short) (\(build))"
     }
 }

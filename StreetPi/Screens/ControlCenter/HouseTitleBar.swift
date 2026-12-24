@@ -1,43 +1,53 @@
 import SwiftUI
 
-/// The House title, the bell, and Settings. The buttons sit on the title row,
-/// and move to their own row at accessibility sizes so they never crowd the title.
 struct HouseTitleBar: View {
-    var alertCount: Int
-    var onAlerts: () -> Void
-    var onSettings: () -> Void
+    let alertCount: Int
+    let onAlerts: () -> Void
+    let onSettings: () -> Void
 
     @Environment(\.afterglowPalette) private var palette
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.afterglowGate) private var gate
 
     var body: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: AfterglowShape.line) {
-                title
-                buttons
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                title.fixedSize()
+                Spacer()
+                more
             }
-        } else {
-            HStack(alignment: .center, spacing: AfterglowShape.line) {
+            VStack(alignment: .leading, spacing: 4) {
                 title
-                buttons
+                more
             }
         }
+        .foregroundStyle(palette.ink)
     }
 
     private var title: some View {
-        Text("Pi Stats")
-            .font(dynamicTypeSize.isAccessibilitySize ? .largeTitle.bold() : .title.bold())
-            .foregroundStyle(palette.ink)
+        Text("BetteriHome")
+            .font(.largeTitle.bold())
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var buttons: some View {
-        ChromeButtonPair(
-            first: AlertsBell(alertCount: alertCount, action: onAlerts),
-            second: SettingsChromeButton(action: onSettings)
-        )
-        .fixedSize(horizontal: true, vertical: true)
+    @ViewBuilder
+    private var more: some View {
+        let menu = Menu {
+            Button(alertCount > 0 ? "Alerts (\(alertCount))" : "Alerts", systemImage: "bell", action: onAlerts)
+            Button("Settings", systemImage: "gearshape", action: onSettings)
+        } label: {
+            Label("More", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .font(.headline)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Circle())
+        }
+        if gate.usesSolidPlate {
+            menu.background(palette.panelRaised, in: Circle())
+        } else if #available(iOS 26, *) {
+            menu.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            menu.background(.ultraThinMaterial, in: Circle())
+        }
     }
 }

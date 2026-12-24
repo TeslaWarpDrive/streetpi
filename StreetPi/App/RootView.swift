@@ -19,7 +19,6 @@ struct RootView: View {
     @State var passwordSaved = false
     @State private var showsSetup = false
     @State var dnsSession = DNSSessionHold()
-    @State private var showLaunch: Bool
     @State var presentedPin: String?
     @State var certificateRecovery = CertificateRecovery()
     @State var signedOut = false
@@ -52,7 +51,6 @@ struct RootView: View {
         _mode = State(initialValue: mode)
         _clock = State(initialValue: now)
         let fixtures = LiveGate.usesFixtures
-        _showLaunch = State(initialValue: !fixtures)
         let store = LiveHostStore()
         let netdata = store.netdataText()
         _piHost = State(initialValue: netdata)
@@ -178,7 +176,6 @@ struct RootView: View {
             try? await Task.sleep(for: .seconds(15))
             if !Task.isCancelled, notice == actionNotice { actionNotice = nil }
         }
-        .launchOverlay(isPresented: $showLaunch)
         .preferredColorScheme(.dark)
         .environment(\.secretStore, KeychainSecretStore())
         .onChange(of: scenePhase) { _, phase in

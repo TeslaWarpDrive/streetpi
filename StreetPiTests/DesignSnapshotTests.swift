@@ -1,4 +1,3 @@
-import AVFoundation
 import SnapshotTesting
 import StreetPiCore
 import SwiftUI
@@ -61,12 +60,46 @@ final class DesignSnapshotTests: XCTestCase {
         assertMatrix(section: .home, screen: .ready(house), testName: "home")
     }
 
+    /// Fit the whole bench so even the detail below the phone fold is reviewed.
+    func testHomeBenchSelections() {
+        for kind in HomeMeter.order {
+            for size in SnapshotScale.allCases {
+                for device in SnapshotDevice.allCases {
+                    let width = device.config.size?.width ?? 320
+                    let bench = AfterglowScope {
+                        HomeBench(
+                            machine: .houseFixture, reading: house.machine, selected: kind,
+                            select: { _ in }, onOpenPi: {}, onAlerts: {}
+                        )
+                        .padding(16)
+                    }
+                    .frame(width: width)
+                    .environment(\.colorScheme, .dark)
+                    .environment(\.dynamicTypeSize, size.dynamicType)
+                    .environment(\.streetPiStill, true)
+                    .grayscale(kind == .processor ? 1 : 0)
+                    recordFitting(
+                        of: bench, size: size,
+                        named: "dark-\(size.rawValue)-\(device.rawValue)",
+                        testName: "home-bench-\(kind.rawValue)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testHomeFirstAvailableMeter() {
+        var partial = house
+        partial.machine = MachineReading(memoryUsedFraction: 0.34)
+        assertMatrix(section: .home, screen: .ready(partial), testName: "home-partial", machine: .quiet)
+    }
+
     func testAway() {
         assertMatrix(section: .home, screen: .ready(.awayFreshFixture), testName: "away")
     }
 
     func testError() {
-        assertMatrix(section: .home, screen: .failed, testName: "error")
+        assertMatrix(section: .home, screen: .failed, testName: "error", machine: .livePlaceholder)
     }
 
     func testStale() {
@@ -74,7 +107,7 @@ final class DesignSnapshotTests: XCTestCase {
     }
 
     func testEmpty() {
-        assertMatrix(section: .home, screen: .empty, testName: "empty")
+        assertMatrix(section: .home, screen: .empty, testName: "empty", machine: .livePlaceholder)
     }
 
     func testAdBlocker() {
@@ -366,25 +399,6 @@ final class DesignSnapshotTests: XCTestCase {
         )
     }
 
-    func testSplashFinal() throws {
-        let url = try XCTUnwrap(
-            Bundle.main.url(forResource: SplashFilm.posterName, withExtension: "png")
-        )
-        let image = try XCTUnwrap(UIImage(contentsOfFile: url.path))
-        assertSplash(image, testName: "splash-final")
-    }
-
-    func testSplashMid() async throws {
-        let url = try XCTUnwrap(
-            Bundle.main.url(forResource: SplashFilm.videoName, withExtension: "mp4")
-        )
-        let asset = AVURLAsset(url: url)
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        let (cgImage, _) = try await generator.image(at: CMTime(seconds: 3, preferredTimescale: 600))
-        assertSplash(UIImage(cgImage: cgImage), testName: "splash-mid")
-    }
-
     func testComponentGallery() {
         for size in SnapshotScale.allCases {
             for device in SnapshotDevice.allCases {
@@ -406,31 +420,13 @@ final class DesignSnapshotTests: XCTestCase {
         }
     }
 
-    private func assertSplash(_ image: UIImage, testName: String) {
-        for size in SnapshotScale.allCases {
-            for device in SnapshotDevice.allCases {
-                let view = LaunchOverlay(frame: image)
-                    .preferredColorScheme(.dark)
-                    .environment(\.colorScheme, .dark)
-                    .environment(\.dynamicTypeSize, size.dynamicType)
-                    .environment(\.streetPiStill, true)
-                recordSnapshot(
-                    of: view,
-                    layout: device.config,
-                    size: size,
-                    named: "dark-\(size.rawValue)-\(device.rawValue)",
-                    testName: testName
-                )
-            }
-        }
-    }
-
     func assertMatrix(
         section: AppSection,
         screen: HouseScreen,
         testName: String,
         dnsPage: DNSPage? = nil,
         desk: DNSDesk = .houseFixture,
+        machine: MachineDesk = .houseFixture,
         machinePage: MachinePage? = nil,
         pending: HouseholdAction? = nil,
         showsSetup: Bool = false,
@@ -449,6 +445,7 @@ final class DesignSnapshotTests: XCTestCase {
                     onSection: { _ in },
                     desk: desk,
                     dnsPage: dnsPage,
+                    machine: machine,
                     machinePage: machinePage,
                     pendingAction: pending,
                     actionNotice: actionNotice,
@@ -605,6 +602,7 @@ extension DesignSnapshotTests {
                     screen: .ready(quiet),
                     now: .streetFixtureNow,
                     onSection: { _ in },
+                    machine: .livePlaceholder,
                     awayStatus: .notSetUp
                 )
                 assertAway(shell, size: size, device: device, testName: "away-not-set-up")
@@ -700,14 +698,6 @@ extension DesignSnapshotTests {
 
     func testDomainEditor() {
         assertArtifactMatrix(of: DomainEditor(theme: .house, onAction: { _ in }), testName: "domain-editor")
-    }
-
-    func testSplashHandoff() throws {
-        let image = try XCTUnwrap(SplashFilm.poster())
-        assertArtifactMatrix(
-            of: LaunchOverlay(frame: image, handoffPreview: true),
-            testName: "splash-handoff"
-        )
     }
 
     func assertArtifactMatrix<V: View>(of content: V, testName: String) {

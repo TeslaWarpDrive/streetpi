@@ -1,6 +1,6 @@
 # Pi control change plan
 
-Review-only plan for the Street house Pi Stats app. Checkout `/agent/repos/streetpi` on `bradley/household-services-f301` at `c4a5138`. This document prepares a later build. It does not edit the repo, deploy, call the live Pi, or change the gateway, router, DNS, or port forwards.
+Review-only plan for the Street house BetteriHome app. Checkout `/agent/repos/streetpi` on `bradley/household-services-f301` at `c4a5138`. This document prepares a later build. It does not edit the repo, deploy, call the live Pi, or change the gateway, router, DNS, or port forwards.
 
 Pi Keeper reviews and deploys any gateway change. This plan names no deploy steps and holds no secrets.
 
@@ -311,7 +311,7 @@ Keep the two public `house` GETs. Add the house-control pause, resume, force-che
 
 ## 6. Home Assistant over a safe connection
 
-The house dashboard uses HTTP. Pi Stats will not send a login over that connection. The service page cannot control devices. Checks are Kuma only: `Home Assistant` and `Container: homeassistant`. The tree names no Home Assistant URL, port, or token.
+The house dashboard uses HTTP. BetteriHome will not send a login over that connection. The service page cannot control devices. Checks are Kuma only: `Home Assistant` and `Container: homeassistant`. The tree names no Home Assistant URL, port, or token.
 
 A safe connection here means HTTPS, with the token in the Keychain, and no credential on plain HTTP.
 
@@ -329,9 +329,9 @@ The token is a long-lived Home Assistant token in the Keychain. It is not the Pi
 
 ### What must change on the Pi
 
-Home Assistant must answer HTTPS with a certificate the phone can trust. The current HTTP dashboard can stay for people in the house; Pi Stats will not send the token there. A Home Assistant user or token with the rights the chosen device actions need must exist. Pairing, add-on installs, and OS updates stay outside this call set.
+Home Assistant must answer HTTPS with a certificate the phone can trust. The current HTTP dashboard can stay for people in the house; BetteriHome will not send the token there. A Home Assistant user or token with the rights the chosen device actions need must exist. Pairing, add-on installs, and OS updates stay outside this call set.
 
-If Home Assistant cannot offer HTTPS, the house control could hold the Home Assistant token and expose a small HTTPS device API. That is a further design. The product rule in the tree is that Pi Stats will not send a Home Assistant login over HTTP.
+If Home Assistant cannot offer HTTPS, the house control could hold the Home Assistant token and expose a small HTTPS device API. That is a further design. The product rule in the tree is that BetteriHome will not send a Home Assistant login over HTTP.
 
 ### What must change on the gateway
 
@@ -361,7 +361,7 @@ AIOStreams, MediaFlow Proxy, and AIOMetadata are Kuma checks plus fixed HTTPS pa
 - `https://boxguy.duckdns.org:8443/`
 - `https://meta.boxguy.duckdns.org:8443/`
 
-**Test page** is an unauthenticated header check. **Open dashboard** is Safari inside Pi Stats and does not pass Pi Stats credentials. Away, streaming dashboards stay closed. The pages say the phone cannot change sources, sorting, filters, the proxy, posters, details, or Redis. The tree names no config API for these services.
+**Test page** is an unauthenticated header check. **Open dashboard** is Safari inside BetteriHome and does not pass BetteriHome credentials. Away, streaming dashboards stay closed. The pages say the phone cannot change sources, sorting, filters, the proxy, posters, details, or Redis. The tree names no config API for these services.
 
 ### What the app would call
 
@@ -393,7 +393,7 @@ Re-read the same setting from the config API and succeed only when it matches th
 
 - Native config while a service has no named API.
 - Opening streaming dashboards away from home.
-- Passing Pi Stats credentials into Safari.
+- Passing BetteriHome credentials into Safari.
 - Treating a page check as proof of playback.
 - Changing DuckDNS names or certificates for those hosts.
 

@@ -26,7 +26,7 @@ struct PiholeSetupView: View {
         ControlScreen(wide: wide) {
             ControlTitle(
                 title: "Set up this phone",
-                line: "The app password is entered once and saved on this phone. Raspberry Pi Stats does not show it again.",
+                line: "The app password is entered once and saved on this phone. BetteriHome does not show it again.",
                 theme: theme
             )
             Text("1. Enter the app password")

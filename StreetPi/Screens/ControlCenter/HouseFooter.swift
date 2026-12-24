@@ -4,11 +4,11 @@ import SwiftUI
 /// A quiet hint under the tiles. It sits back so the tiles lead.
 struct HouseFooter: View {
     @Environment(\.afterglowPalette) private var palette
-    @Environment(\.streetPiAway) private var away
+    let canPause: Bool
 
     var body: some View {
-        Text(away ? AwayCopy.tapToOpen : "Tap a tile to open it. Hold the ad blocker to pause it.")
-            .font(.caption2)
+        Text(canPause ? "Tap a tile to open it. Hold the ad blocker to pause it." : AwayCopy.tapToOpen)
+            .font(.caption)
             .foregroundStyle(palette.tertiary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

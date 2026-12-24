@@ -295,7 +295,7 @@ enum HourBuckets {
         }
         return (0..<24).map { hour in
             let value = counts[hour] > 0 ? sums[hour] / Double(counts[hour]) : 0
-            return MetricPoint(hour: hour, value: value)
+            return MetricPoint(hour: hour, value: value, sampleCount: counts[hour])
         }
     }
 

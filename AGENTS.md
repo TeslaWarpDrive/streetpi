@@ -34,11 +34,11 @@ For every screen: dark, Dynamic Type `.large`, Dynamic Type `.accessibility5`, s
 ### Pre-ship checklist
 
 - The app is dark only. There is no light palette and no appearance switch.
-- The look is Aurora. Home follows `home-v2.png`: compact status, a lavender ad blocker card beside Pi temperature and meters, service tiles, monitor squares, and quiet household facts. The ad blocker follows `ad-blocker-v2.png`, shared between the Home sheet and the first Ad blocker tab page. Briefing and ring gauges remain the design language for detailed Pi pages. The Porch card and Lampblack direction are retired. Do not bring back a direction picker.
+- Home follows the approved BetteriHome v3 mock (`home-iphone-v3.png`). Show household status, monitor and backup chips, the SwiftUI Pi board, four live meter rows, then the selected meter’s last day and household destinations. Keep the white frame and check on the board synchronized with the ivory row and its check. Preserve selection in grayscale. Use only available readings. The ad blocker follows `ad-blocker-v2.png`, shared between the Home sheet and the first Ad blocker tab page. Detailed Pi pages keep the Briefing and ring gauges. The Porch card and Lampblack direction are retired. Do not bring back a direction picker.
 - Keep Home compact and good-looking. A vertical stack is fine when the content fits. When a screen has a lot of data, many stat cards, graphs, or other dense information, do not make it a long one-card column. Choose the arrangement that looks best for that amount of content. There is no fixed column count. Large text must wrap or scroll, and nothing truncates or overlaps. The Home screen follows this.
 - Tabs are House, Ad blocker, Pi, and Settings. The iPad uses a sidebar.
-- The launch film is one file, `StreetPi/Resources/launch-film.mp4`. Replace that file to change the film. Do not add a second video. It is silent and full-screen on the Aurora ground. Tap to skip. It fades into the Home aura. Reduce Motion shows `launch-poster.png`, then fades, and does not play the video. `LaunchOverlay` is that seam.
-- The product name is Raspberry Pi Stats. Under the icon it is Pi Stats, because the full name truncates. Code modules stay `StreetPi` and `StreetPiCore`.
+- Open straight to Home. Keep the system launch background plain and dark. Do not add a splash screen.
+- The product and icon label are BetteriHome, version 1.2.0 (4). Keep the Xcode product `StreetPi`, the modules `StreetPi` and `StreetPiCore`, and the bundle ID `com.streetfam.streetpi`.
 - Copy is original plain English. Alerts never name a person. No text, icons, or screenshots from Open Pi or Pi-hole Remote.
 - Reduce Motion, VoiceOver labels, and Dynamic Type were considered.
 - No analytics, ads, crash reporting, or tracking SDK.

@@ -4,7 +4,6 @@ import SwiftUI
 /// Overall status. The phrase stays inside the pill. “Checked …” sits beside it.
 struct StatusPill: View {
     var title: String
-    var accentWord: String
     var checkedLine: String
     var tone: PlainEnglishStatus.Tone = .calm
 

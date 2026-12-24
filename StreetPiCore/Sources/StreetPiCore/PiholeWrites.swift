@@ -67,7 +67,7 @@ public enum PiholeProblem: Error, Sendable, Equatable {
         case .refused:
             "The Pi will not do that from this phone. Nothing was changed."
         case .offline:
-            "This phone can't see the Pi right now. Nothing was changed. Raspberry Pi Stats will try again on its own."
+            "This phone can't see the Pi right now. Nothing was changed. BetteriHome will try again on its own."
         case .needsPassword:
             "Enter the app password once. It stays on this phone."
         case .needsSignIn:
@@ -89,7 +89,7 @@ public enum PiholeProblem: Error, Sendable, Equatable {
         case .notUnderstood:
             "Nothing was changed."
         case .notSetUp:
-            "Save the app password on this phone, then Raspberry Pi Stats can read the ad blocker."
+            "Save the app password on this phone, then BetteriHome can read the ad blocker."
         case .dnsOff:
             "The Pi answered, and name lookup is off. Nothing was changed."
         case .certificateChanged:

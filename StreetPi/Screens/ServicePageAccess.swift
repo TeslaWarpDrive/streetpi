@@ -35,7 +35,7 @@ struct ServicePageAccess: View {
                         .disabled(checking || LiveGate.usesFixtures || !LiveReaderGate.opensSockets)
                         LinkTile(
                             title: service.section == .streaming ? "Open dashboard" : "View page",
-                            line: "Use Safari inside Pi Stats.", symbol: "safari", theme: .house
+                            line: "Use Safari inside BetteriHome.", symbol: "safari", theme: .house
                         ) { browser = service }
                         .disabled(LiveGate.usesFixtures || !LiveReaderGate.opensSockets)
                     }

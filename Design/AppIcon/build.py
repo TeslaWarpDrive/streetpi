@@ -6,7 +6,7 @@ Neither is part of the app or StreetPiCore.
     python3 build.py
 
 Writes AppIcon-1024.png next to this file: 1024x1024, RGB, no alpha.
-Copy it over StreetPi/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png.
+This is the archived design. Keep the approved BetteriHome icon in the asset catalog.
 """
 
 import io

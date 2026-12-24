@@ -81,7 +81,7 @@ struct AlertsScreen: View {
         }
     }
 
-    static let stayLine = "These stay in the app. Raspberry Pi Stats does not send push notifications."
+    static let stayLine = "These stay in the app. BetteriHome does not send push notifications."
 }
 
 private struct AlertTimelineRow: View {

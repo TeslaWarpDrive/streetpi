@@ -4,9 +4,13 @@ public struct MetricPoint: Sendable, Equatable, Identifiable, Codable {
     public var hour: Int
     public var value: Double
 
+    /// A zero count marks an empty Netdata bucket. Other sources supply observed points only.
+    public var sampleCount: Int?
+
     public var id: Int { hour }
 
-    public init(hour: Int, value: Double) {
+    public init(hour: Int, value: Double, sampleCount: Int? = nil) {
+        self.sampleCount = sampleCount
         self.hour = hour
         self.value = value
     }

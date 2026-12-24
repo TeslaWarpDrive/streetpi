@@ -128,8 +128,10 @@ public struct MonitorTile: Sendable, Equatable {
     public var figure: String
     public var line: String
     public var marks: [MonitorMark]
+    public var tone: PlainEnglishStatus.Tone
 
-    public init(figure: String, line: String, marks: [MonitorMark]) {
+    public init(figure: String, line: String, marks: [MonitorMark], tone: PlainEnglishStatus.Tone = .attention) {
+        self.tone = tone
         self.figure = figure
         self.line = line
         self.marks = marks
@@ -249,8 +251,8 @@ public enum ControlBoardBuilder {
             stateWord: stateWord(enabled: enabled),
             percentText: share?.percentText ?? "—",
             fraction: Double(percent) / 100,
-            fractionLine: share?.fractionLine ?? LookupFraction.line(stopped: 0, lookups: 0),
-            explainer: share?.explainer ?? LookupFraction.explainer(stopped: 0, lookups: 0),
+            fractionLine: share?.fractionLine ?? "Lookup counts are unavailable.",
+            explainer: share?.explainer ?? "The percentage needs both the blocked and total lookup counts.",
             canPause: on
         )
     }
@@ -324,10 +326,10 @@ public enum ControlBoardBuilder {
         let up = marks.filter(\.up).count
         let total = marks.count
         if total == 0 {
-            return MonitorTile(figure: "None", line: "No monitors yet.", marks: [])
+            return MonitorTile(figure: "None", line: "No monitors yet.", marks: [], tone: .attention)
         }
         let line = up == total ? "All \(total) are answering." : "\(up) of \(total) are answering."
-        return MonitorTile(figure: "\(up) of \(total)", line: line, marks: marks)
+        return MonitorTile(figure: "\(up) of \(total)", line: line, marks: marks, tone: up == total ? .calm : .attention)
     }
 
     private static func backups(_ services: [ServiceHealth]) -> BackupTile {

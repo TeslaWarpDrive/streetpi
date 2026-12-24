@@ -318,7 +318,8 @@ struct AppShell: View {
     private func houseBody(wide: Bool) -> some View {
         HouseHome(
             board: houseBoard,
-            alertCount: machine.alerts.count,
+            machine: machine,
+            machineReading: machineReading ?? screen.snapshot?.machine,
             wide: wide,
             onRefresh: onRefresh,
             onAlerts: { showAlerts = true },
