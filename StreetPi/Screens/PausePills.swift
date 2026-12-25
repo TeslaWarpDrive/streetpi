@@ -64,13 +64,13 @@ struct PausePills: View {
     }
 
     private func preset(_ length: PauseLength) -> some View {
-        Pill(title: short(length), spoken: "Pause for \(length.title)") {
+        Pill(title: short(length), spoken: "Pause for \(length.title)", keepsTitleTogether: true) {
             onAction(.pauseAdBlocking(length))
         }
     }
 
     private var customPill: some View {
-        Pill(title: "Custom", spoken: "Pause for a custom length") {
+        Pill(title: "Custom", spoken: "Pause for a custom length", keepsTitleTogether: true) {
             showsCustom.toggle()
         }
     }
@@ -115,16 +115,18 @@ struct PausePills: View {
 struct Pill: View {
     var title: String
     var spoken: String
+    /// Measure short choices at their full width so the row can fall back to the grid.
+    var keepsTitleTogether = false
     var action: () -> Void
 
     @Environment(\.afterglowPalette) private var palette
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            Text(keepsTitleTogether ? title : LargeTypeWrap.allowingWrap(title))
                 .font(.body.weight(.semibold))
                 .foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: keepsTitleTogether, vertical: true)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, AfterglowShape.line)
                 .padding(.vertical, AfterglowShape.line)

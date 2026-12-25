@@ -146,6 +146,10 @@ private struct SplitProbe: LiveHTTPSending {
         throw LiveHTTPProblem.unreachable
     }
 
+    func put(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse {
+        throw LiveHTTPProblem.unreachable
+    }
+
     func delete(_ url: URL, headers: [String: String]) async throws -> LiveHTTPResponse {
         throw LiveHTTPProblem.unreachable
     }

@@ -57,24 +57,3 @@ struct IconChromeButton: View {
         }
     }
 }
-
-struct ChromeButtonPair<First: View, Second: View>: View {
-    var first: First
-    var second: Second
-
-    var body: some View {
-        if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    first
-                    second
-                }
-            }
-        } else {
-            HStack(spacing: 8) {
-                first
-                second
-            }
-        }
-    }
-}

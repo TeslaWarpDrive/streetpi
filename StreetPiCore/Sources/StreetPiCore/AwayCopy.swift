@@ -25,7 +25,7 @@ public enum AwayCopy {
 
     public static let awayChip = "Away"
     public static let awayChipSpoken = "Away from home. Connected through the gateway."
-    public static let keepTrying = "Raspberry Pi Stats will keep trying on its own."
+    public static let keepTrying = "BetteriHome will keep trying on its own."
     public static let gravityUpdatingTitle = "Updating block lists…"
     public static let gravityUpdatingDetail = "This can take a few minutes. Ads stay blocked while it runs."
     public static let gravityBusyTitle = "The house is busy."

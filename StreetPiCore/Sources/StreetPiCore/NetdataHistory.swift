@@ -91,6 +91,18 @@ public enum NetdataHistory {
         return MetricSeries(id: kind.rawValue, title: kind.title, caption: kind.caption, points: points)
     }
 
+    /// Require an exact Docker group, before display names replace underscores with spaces.
+    static func hasDockerGroup(_ name: String, in reply: NetdataReply) throws -> Bool {
+        let root = try object(from: reply)
+        guard let charts = root["charts"] as? [String: Any] else { return false }
+        return charts.contains { key, value in
+            guard let chart = value as? [String: Any], chart["obsolete"] as? Bool != true,
+                  let identity = containerIdentity(chart: chart, key: key) else { return false }
+            return identity.id == "cgroup_docker_" + name
+                || (chart["context"] as? String == "cgroup.docker" && identity.id == "cgroup_" + name)
+        }
+    }
+
     public static func containers(from reply: NetdataReply) throws -> [NamedRow] {
         let root = try object(from: reply)
         guard let charts = root["charts"] as? [String: Any] else { throw NetdataProblem.notUnderstood }
@@ -283,7 +295,7 @@ enum HourBuckets {
         }
         return (0..<24).map { hour in
             let value = counts[hour] > 0 ? sums[hour] / Double(counts[hour]) : 0
-            return MetricPoint(hour: hour, value: value)
+            return MetricPoint(hour: hour, value: value, sampleCount: counts[hour])
         }
     }
 

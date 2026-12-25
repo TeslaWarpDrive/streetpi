@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pi Stats</string>
+	<string>BetteriHome</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -30,9 +30,9 @@
 		<true/>
 	</dict>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Raspberry Pi Stats uses Face ID before a change that is hard to undo.</string>
+	<string>BetteriHome uses Face ID before a change that is hard to undo.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Raspberry Pi Stats looks on your home network for the Pi and the services it runs.</string>
+	<string>BetteriHome looks on your home network for the Pi and the services it runs.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

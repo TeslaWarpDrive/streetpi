@@ -24,7 +24,7 @@ public enum AdBlockerVoice {
     public static let unreachableTitle = "The ad blocker is not answering."
     public static let unreachableDetail = """
     This phone can't see the ad blocker right now. Nothing was changed. \
-    Raspberry Pi Stats will try again on its own.
+    BetteriHome will try again on its own.
     """
     public static let notSetUpTitle = "The ad blocker is not set up."
     public static let dnsOffTitle = "The ad blocker is not running."

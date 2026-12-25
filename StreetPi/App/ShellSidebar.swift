@@ -15,6 +15,6 @@ struct ShellSidebar: View {
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .background(theme.surface.ignoresSafeArea())
-        .navigationTitle("Pi Stats")
+        .navigationTitle("BetteriHome")
     }
 }

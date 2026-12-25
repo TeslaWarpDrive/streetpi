@@ -7,8 +7,14 @@ public struct ActionReceipt: Sendable, Equatable {
     public var blocking: DNSBlocking?
     public var domainName: String?
     public var domainDetail: String?
+    /// Exact or regex for a home rule write. Block and Allow set true, because those writes are exact.
+    public var domainExact: Bool?
+    /// An allow and a deny can share the same name and kind.
+    public var domainDenied: Bool?
     public var listsUpdatedAt: Date?
     public var pending: Bool
+    /// Home writes change lists the last poll already showed. The next desk read replaces them.
+    public var reloadsDesk: Bool
 
     public init(
         title: String,
@@ -16,16 +22,22 @@ public struct ActionReceipt: Sendable, Equatable {
         blocking: DNSBlocking? = nil,
         domainName: String? = nil,
         domainDetail: String? = nil,
+        domainExact: Bool? = nil,
+        domainDenied: Bool? = nil,
         listsUpdatedAt: Date? = nil,
-        pending: Bool = false
+        pending: Bool = false,
+        reloadsDesk: Bool = false
     ) {
         self.title = title
         self.detail = detail
         self.blocking = blocking
         self.domainName = domainName
         self.domainDetail = domainDetail
+        self.domainExact = domainExact
+        self.domainDenied = domainDenied
         self.listsUpdatedAt = listsUpdatedAt
         self.pending = pending
+        self.reloadsDesk = reloadsDesk
     }
 }
 

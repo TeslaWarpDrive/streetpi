@@ -61,6 +61,10 @@ private struct StreetReachableKey: EnvironmentKey {
     static let defaultValue = true
 }
 
+private struct StreetHomeWritesKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     /// Snapshot stand-in for Reduce Motion. The system key is read-only in the iOS 26 SDK.
     var streetPiStill: Bool {
@@ -78,5 +82,11 @@ extension EnvironmentValues {
     var streetPiReachable: Bool {
         get { self[StreetReachableKey.self] }
         set { self[StreetReachableKey.self] = newValue }
+    }
+
+    /// Show Pi-hole controls on either live connection.
+    var streetPiHomeWrites: Bool {
+        get { self[StreetHomeWritesKey.self] }
+        set { self[StreetHomeWritesKey.self] = newValue }
     }
 }

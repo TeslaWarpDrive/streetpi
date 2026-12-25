@@ -612,6 +612,8 @@ private struct AnsweredBoard {
             .json(200, #"{"lists":[]}"#),
             .json(200, #"{"hosts":[]}"#),
             .json(200, #"{"cnameRecords":[]}"#),
+            .json(200, #"{"clients":[]}"#),
+            .json(200, #"{"config":{"webserver":{"api":{"app_sudo":false}}}}"#),
             .json(200, #"{"config":{"dns":{"queryLogging":false}}}"#),
         ]
     }
@@ -638,6 +640,10 @@ private struct ProbeReply: LiveHTTPSending {
     }
 
     func post(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse {
+        throw LiveHTTPProblem.unreachable
+    }
+
+    func put(_ url: URL, headers: [String: String], body: Data?) async throws -> LiveHTTPResponse {
         throw LiveHTTPProblem.unreachable
     }
 

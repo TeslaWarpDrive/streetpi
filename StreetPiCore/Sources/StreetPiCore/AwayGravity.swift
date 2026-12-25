@@ -149,9 +149,9 @@ public struct AwayGravityFlow: Sendable {
     private func checkBack(before: GravityMark, deadline: Date) async throws -> ActionReceipt {
         var failures = 0
         var answered = false
-        var sawFinish = false
+        var updatedAt: Double?
         func outOfTime() -> ActionReceipt {
-            if sawFinish { return finished(domains: nil) }
+            if let updatedAt { return finished(at: updatedAt, domains: nil) }
             return answered ? Self.stillUpdating : Self.couldNotCheck
         }
         while true {
@@ -164,12 +164,12 @@ public struct AwayGravityFlow: Sendable {
                 let current = try await mark(deadline: deadline)
                 failures = 0
                 answered = true
-                if current.lastUpdate != before.lastUpdate {
+                if current.lastUpdate > before.lastUpdate {
                     // The stamp moves just before the Pi reloads, so the old count can still show.
-                    if let domains = current.domains, domains >= 0, domains != before.domains || sawFinish {
-                        return finished(domains: domains)
+                    if let domains = current.domains, domains >= 0, domains != before.domains || updatedAt != nil {
+                        return finished(at: current.lastUpdate, domains: domains)
                     }
-                    sawFinish = true
+                    updatedAt = current.lastUpdate
                 } else {
                     await onStep(.updating)
                 }
@@ -224,12 +224,12 @@ public struct AwayGravityFlow: Sendable {
         }
     }
 
-    private func finished(domains: Int?) -> ActionReceipt {
+    private func finished(at timestamp: Double, domains: Int?) -> ActionReceipt {
         let detail = domains.map { "The Pi is now using \($0) domains on the block lists." }
         return ActionReceipt(
             title: "Block lists updated.",
             detail: detail ?? "The Pi finished updating the block lists.",
-            listsUpdatedAt: now()
+            listsUpdatedAt: Date(timeIntervalSince1970: timestamp)
         )
     }
 

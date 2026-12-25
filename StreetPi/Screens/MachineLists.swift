@@ -68,10 +68,7 @@ struct AlertsScreen: View {
             } else if alerts.isEmpty {
                 AlertsQuiet()
             } else {
-                Text(Self.stayLine)
-                    .font(.body)
-                    .foregroundStyle(palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                AlertsStayLine()
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(alerts.enumerated()), id: \.element.id) { index, alert in
                         AlertTimelineRow(alert: alert, isLast: index == alerts.count - 1)
@@ -81,7 +78,36 @@ struct AlertsScreen: View {
         }
     }
 
-    static let stayLine = "These stay in the app. Raspberry Pi Stats does not send push notifications."
+    static let stayLine = "These stay in the app. BetteriHome does not send push notifications."
+}
+
+private struct AlertsStayLine: View {
+    @Environment(\.afterglowPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var space: CGFloat = 4
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // A whole word can exceed the line width. Fit only that word on its own row.
+            WordFlow(spacing: space) {
+                ForEach(Array(AlertsScreen.stayLine.split(separator: " ").enumerated()), id: \.offset) { _, word in
+                    Text(verbatim: String(word))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+            }
+            .font(.body)
+            .foregroundStyle(palette.secondary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AlertsScreen.stayLine)
+        } else {
+            FittingText(
+                text: AlertsScreen.stayLine, color: palette.secondary, style: .body,
+                weight: .regular, identifier: "alerts-stay-line"
+            )
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }
 
 private struct AlertTimelineRow: View {
@@ -154,10 +180,7 @@ private struct AlertsQuiet: View {
             .font(AfterglowType.title)
             .foregroundStyle(palette.ink)
             .accessibilityAddTraits(.isHeader)
-            Text(AlertsScreen.stayLine)
-                .font(.body)
-                .foregroundStyle(palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            AlertsStayLine()
         }
         .padding(AfterglowShape.panelPadding)
         .padding(.top, 96)

@@ -1,21 +1,18 @@
 import SwiftUI
 import UIKit
 
-/// A line that wraps inside the width it is offered.
-/// Hyphenation stays off, so a word never breaks as "Stream-ing."
-/// A single word that cannot fit breaks on characters instead of clipping.
+/// Wrap phrases without hyphens. A single-line name gets its natural width
+/// first, then UILabel fits just that name to the space left on its line.
 struct FittingText: UIViewRepresentable {
     var text: String
     var color: Color
     var style: UIFont.TextStyle
     var weight: UIFont.Weight
     var identifier: String
-    var breaksWords: Bool
+    var singleLine = false
 
     func makeUIView(context: Context) -> UILabel {
         let label = UILabel()
-        label.numberOfLines = 0
-        label.adjustsFontSizeToFitWidth = false
         label.adjustsFontForContentSizeCategory = true
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -33,10 +30,12 @@ struct FittingText: UIViewRepresentable {
         apply(uiView)
         let font = uiView.font ?? UIFont.preferredFont(forTextStyle: style)
         let full = (text as NSString).size(withAttributes: [.font: font])
-        let limit = proposal.width
-        guard let limit, limit.isFinite, limit + 0.5 < full.width else {
-            return CGSize(width: ceil(full.width), height: ceil(max(full.height, font.lineHeight)))
+        let natural = CGSize(width: ceil(full.width), height: ceil(max(full.height, font.lineHeight)))
+        guard let limit = proposal.width, limit.isFinite else { return natural }
+        if singleLine {
+            return CGSize(width: min(limit, natural.width), height: natural.height)
         }
+        guard limit + 0.5 < full.width else { return natural }
         let fitted = uiView.sizeThatFits(CGSize(width: limit, height: 10_000))
         return CGSize(width: ceil(limit), height: ceil(max(fitted.height, font.lineHeight)))
     }
@@ -44,10 +43,28 @@ struct FittingText: UIViewRepresentable {
     private func apply(_ label: UILabel) {
         let base = UIFont.preferredFont(forTextStyle: style, compatibleWith: label.traitCollection)
         let font = UIFont.systemFont(ofSize: base.pointSize, weight: weight)
+        label.accessibilityIdentifier = identifier
+        label.accessibilityLabel = text
+        label.numberOfLines = singleLine ? 1 : 0
+        label.adjustsFontSizeToFitWidth = singleLine
+        if singleLine {
+            label.minimumScaleFactor = 0.5
+            label.baselineAdjustment = .alignCenters
+            label.lineBreakMode = .byClipping
+            label.font = font
+            label.textColor = UIColor(color)
+            label.text = text
+            return
+        }
+
         let paragraph = NSMutableParagraphStyle()
+        paragraph.usesDefaultHyphenation = false
         paragraph.hyphenationFactor = 0
-        paragraph.lineBreakMode = breaksWords ? .byCharWrapping : .byWordWrapping
+        paragraph.lineBreakMode = .byWordWrapping
+        paragraph.lineBreakStrategy = []
         paragraph.alignment = .left
+        label.lineBreakMode = paragraph.lineBreakMode
+        label.lineBreakStrategy = paragraph.lineBreakStrategy
         label.attributedText = NSAttributedString(
             string: text,
             attributes: [
@@ -56,8 +73,6 @@ struct FittingText: UIViewRepresentable {
                 .paragraphStyle: paragraph,
             ]
         )
-        label.accessibilityIdentifier = identifier
-        label.accessibilityLabel = text
     }
 }
 

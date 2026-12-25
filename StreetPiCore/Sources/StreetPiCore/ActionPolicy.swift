@@ -8,6 +8,8 @@ public enum HouseholdAction: Sendable, Equatable {
     case blockDomain(named: String)
     case allowDomain(named: String)
     case updateBlockLists
+    case homeWrite(HomeWrite)
+    case houseControl(HouseControl)
     case signOutOfAdBlocker
 }
 
@@ -69,7 +71,8 @@ public enum ActionPolicy {
             return .notRequired
         case .signOutOfAdBlocker:
             return .explain(plainCopy(action))
-        case .pauseAdBlocking, .resumeAdBlocking, .blockDomain, .allowDomain, .updateBlockLists:
+        case .pauseAdBlocking, .resumeAdBlocking, .blockDomain, .allowDomain, .updateBlockLists,
+             .homeWrite, .houseControl:
             return .explainAndUseFaceID(plainCopy(action))
         }
     }
@@ -89,6 +92,10 @@ public enum ActionPolicy {
             Block lists will update for the whole house. This can take a minute. \
             Ads stay blocked while it runs.
             """
+        case .houseControl(let control):
+            return control.confirmation
+        case .homeWrite(let write):
+            return write.confirmation
         case .signOutOfAdBlocker:
             return "This phone will sign out. The password stays on this phone, and ad blocking stays as it is."
         case .refresh:

@@ -6,57 +6,6 @@ set -euo pipefail
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$root"
 
-if ! docker info >/dev/null 2>&1; then
-	if sudo -n docker info >/dev/null 2>&1; then
-		docker() { sudo docker "$@"; }
-	else
-		echo "docker is not available" >&2
-		exit 1
-	fi
-fi
-
-tmp=$(mktemp -d)
-chmod 700 "$tmp"
-container=pistats-gateway-test
-started=0
-
-redact() {
-	python3 -c '
-import sys
-text = sys.stdin.read()
-for token in (
-    "canary-not-a-secret",
-    "fake-jwt-not-a-secret",
-    "fake-access-client-id",
-    "fake-access-client-secret",
-    "fake-cookie-not-a-secret",
-    "fake-sid-not-a-secret",
-):
-    text = text.replace(token, "[redacted]")
-sys.stdout.write(text)
-'
-}
-
-cleanup() {
-	status=$?
-	if [[ "$status" -ne 0 && "$started" -eq 1 ]]; then
-		echo "---- caddy logs (redacted) ----" >&2
-		docker logs "$container" 2>&1 | redact >&2 || true
-	fi
-	docker rm -f "$container" >/dev/null 2>&1 || true
-	if [[ -f "$tmp/pids" ]]; then
-		while read -r pid; do
-			kill "$pid" >/dev/null 2>&1 || true
-		done <"$tmp/pids"
-	fi
-	rm -rf "$tmp"
-	exit "$status"
-}
-trap cleanup EXIT
-
-say() { printf '%s\n' "$*"; }
-die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
-
 python3 - <<'PY'
 import json, re, sys
 from pathlib import Path
@@ -64,35 +13,65 @@ text = Path("Caddyfile").read_text()
 allow = json.loads(Path("allowlist.json").read_text())
 if not isinstance(allow, list) or not allow:
     sys.exit("allowlist.json is not a list")
-seen = set()
+expected = {}
 for row in allow:
-    if set(row) != {"method", "path", "upstream"}:
+    kind = "prefix" if "prefix" in row else "path"
+    if set(row) != {"method", kind, "upstream"}:
         sys.exit(f"bad allowlist row: {row}")
-    if row["upstream"] not in {"pihole", "netdata", "kuma", "gateway"}:
+    if row["upstream"] not in {"pihole", "netdata", "kuma", "gateway", "house-control"}:
         sys.exit(f"bad upstream: {row}")
-    if "?" in row["path"]:
-        sys.exit(f"query string in allowlist: {row['path']}")
-    key = (row["method"], row["path"])
-    if key in seen:
+    path = row[kind]
+    if not re.fullmatch(r"/[A-Za-z0-9_/-]+", path):
+        sys.exit(f"bad allowlist path: {path}")
+    if (row["upstream"] == "house-control") != path.startswith("/house-control/"):
+        sys.exit(f"wrong control upstream: {row}")
+    if kind == "prefix":
+        if not path.endswith("/") or row["upstream"] != "pihole":
+            sys.exit(f"bad item prefix: {row}")
+        local_name = path in {"/api/config/dns/hosts/", "/api/config/dns/cnameRecords/"}
+        query = "[?]restart=false" if local_name else "([?].*)?"
+        matcher = "vars_regexp {http.request.uri} ^" + path + "[^/?]+" + query + "$"
+    else:
+        matcher = "path " + path
+    key = (row["method"], matcher)
+    if key in expected:
         sys.exit(f"duplicate allowlist row: {key}")
-    seen.add(key)
+    expected[key] = row
 
 found = {}
-for match in re.finditer(r"@([A-Za-z0-9_]+)\s*\{([^}]*)\}", text):
-    name, body = match.group(1), match.group(2)
-    method = re.search(r"(?m)^\s*method\s+([A-Z]+)\s*$", body)
-    path = re.search(r"(?m)^\s*path\s+(\S+)\s*$", body)
-    if method and path:
-        found[name] = (method.group(1), path.group(1))
-pairs = set(found.values())
-if pairs != seen:
-    missing = sorted(seen - pairs)
-    extra = sorted(pairs - seen)
+for match in re.finditer(r"(?ms)^\s*@(\w+) \{\n(.*?)^\s*\}", text):
+    name, body = match.groups()
+    rule = re.fullmatch(r"\s*method ([A-Z ]+)\n\s*(.+)\s*", body)
+    if not rule or name in found:
+        sys.exit(f"bad or duplicate matcher: {name}")
+    if name.startswith("control_"):
+        # Only literal, anchored alternatives. Expand them to exact rows for comparison.
+        route = re.fullmatch(
+            r"vars_regexp \{http.request.uri\} \^(/house-control/[a-z]+)(?:/\(([a-z0-9_|-]+)\))?(/[a-z-]+)?\$",
+            rule[2]
+        )
+        if not route or rule[1] not in ("GET", "POST"):
+            sys.exit(f"bad house control matcher: {name}")
+        names = route[2].split("|") if route[2] else []
+        if "" in names:
+            sys.exit(f"empty target in {name}")
+        paths = [route[1] + "/" + target for target in names] or [route[1]]
+        found[name] = [(rule[1], "path " + path + (route[3] or "")) for path in paths]
+    else:
+        found[name] = [(method, rule[2]) for method in rule[1].split()]
+by_pair = {pair: name for name, pairs in found.items() for pair in pairs}
+if len(by_pair) != sum(map(len, found.values())):
+    sys.exit("duplicate method and matcher")
+if by_pair.keys() != expected.keys():
+    missing = sorted(expected.keys() - by_pair.keys())
+    extra = sorted(by_pair.keys() - expected.keys())
     sys.exit(f"drift missing={missing} extra={extra}")
 
 handles = {}
 for match in re.finditer(r"handle\s+@([A-Za-z0-9_]+)\s*\{([^}]*)\}", text):
-    handles[match.group(1)] = match.group(2)
+    if match[1] in handles:
+        sys.exit(f"duplicate handle: {match[1]}")
+    handles[match[1]] = match[2]
 handles.pop("nojwt", None)
 if set(handles) != set(found):
     missing = sorted(set(found) - set(handles))
@@ -101,10 +80,9 @@ if set(handles) != set(found):
 
 stream = {("GET", "/api/queries"), ("GET", "/api/logs/dnsmasq")}
 gravity = {("POST", "/api/action/gravity")}
-by_pair = {pair: name for name, pair in found.items()}
-for row in allow:
-    pair = (row["method"], row["path"])
-    body = handles[by_pair[pair]]
+for key, row in expected.items():
+    pair = (row["method"], row.get("path", row.get("prefix")))
+    body = handles[by_pair[key]]
     upstream = row["upstream"]
     if pair in stream:
         expect = "import pihole_stream"
@@ -114,25 +92,29 @@ for row in allow:
         expect = "import pihole"
     elif upstream == "netdata":
         expect = "import netdata"
+    elif upstream == "house-control":
+        expect = "import house_control"
     elif upstream == "kuma":
         expect = "import kuma"
     else:
         expect = 'respond "ok" 200'
-    if expect not in body:
+    if body.strip() != expect:
         sys.exit(f"{pair} handle is missing {expect!r}")
-    if upstream == "pihole" and pair not in stream and pair not in gravity and "import pihole_" in body:
-        sys.exit(f"{pair} uses a special pihole snippet")
 
 if text.count("flush_interval -1") != 1:
     sys.exit("flush_interval -1 must appear once")
 if "response_header_timeout 310s" not in text:
     sys.exit("gravity timeout missing")
-if text.count("response_header_timeout 30s") != 4:
-    sys.exit("expected four 30s proxy timeouts")
+if text.count("response_header_timeout 30s") != 5:
+    sys.exit("expected five 30s proxy timeouts")
 for needle in (
+    "import {$HOUSE_CONTROL_HANDLER:control_closed}",
+    "reverse_proxy https://127.0.0.1:{$HOUSE_CONTROL_PORT}",
+    "tls_server_name {$HOUSE_CONTROL_TLS_NAME}",
+    "header_up -X-FTL-SID",
     "admin off",
     "auto_https off",
-    "http://:8447",
+    "http://:8448",
     "log default",
     "bind 127.0.0.1",
     "max_size 4KB",
@@ -146,7 +128,7 @@ for needle in (
 ):
     if needle not in text:
         sys.exit(f"Caddyfile missing {needle}")
-if "http://127.0.0.1:8447" in text:
+if "http://127.0.0.1:8448" in text:
     sys.exit("site address still pins Host to 127.0.0.1")
 if text.count("request>headers delete") < 2:
     sys.exit("request headers must be dropped on the access log and the default log")
@@ -180,8 +162,87 @@ for needle in (
 ):
     if needle not in compose:
         sys.exit(f"compose.yaml missing {needle}")
+services = "pihole unbound duckdns netdata kuma aiostreams mediaflow aiometadata homeassistant homekit matter rustdesk"
+containers = ("mediaflow-duckdns aiostreams mediaflow mediaflow-caddy aiometadata redis "
+              "homeassistant matter-server rustdesk-hbbs-1 rustdesk-hbbr-1")
+fixture = Path("../StreetPiCore/Sources/StreetPiCore/StatusPageFixture.swift").read_text()
+monitors = set()
+for section, key in re.findall(r'section\("([^"]+)", monitors: (\w+)\)', fixture):
+    block = re.search(r"let " + key + r": \[StatusMonitor\] = \[(.*?)\]", fixture, re.S)
+    for name in re.findall(r'monitor\(\d+, "([^"]+)"', block[1]):
+        monitors.add(re.sub("[^a-z0-9_]+", "-", (section + "-" + name).lower()).strip("-"))
+if len(monitors) != 28:
+    sys.exit("review house monitor membership")
+closed = {("GET", "/house-control/backup"), ("POST", "/house-control/backup/start")}
+for group, targets, actions in [
+    ("services", services.split(), ["restart"]), ("containers", containers.split(), ["restart"]),
+    ("monitors", monitors, ["pause", "resume", "force-check"])
+]:
+    for target in targets:
+        path = f"/house-control/{group}/{target}"
+        closed.add(("GET", path))
+        closed.update(("POST", path + "/" + action) for action in actions)
+if closed != {(row["method"], row["path"]) for row in allow if row["upstream"] == "house-control"}:
+    sys.exit("house control must match the closed set")
+print(f"closed: {len(closed)} exact house control pairs")
 print(f"drift: {len(allow)} allowlist rows match {len(found)} matchers")
 PY
+
+if [[ "${1:-}" == "--static" ]]; then
+	exit 0
+fi
+
+if ! docker info >/dev/null 2>&1; then
+	if sudo -n docker info >/dev/null 2>&1; then
+		docker() { sudo docker "$@"; }
+	else
+		echo "docker is not available" >&2
+		exit 1
+	fi
+fi
+
+tmp=$(mktemp -d)
+chmod 700 "$tmp"
+container=pistats-gateway-test
+started=0
+
+redact() {
+	python3 -c '
+import sys
+text = sys.stdin.read()
+for token in (
+    "canary-not-a-secret",
+    "fake-jwt-not-a-secret",
+    "fake-access-client-id",
+    "fake-access-client-secret",
+    "fake-cookie-not-a-secret",
+    "fake-sid-not-a-secret",
+    "fixture-control-only",
+):
+    text = text.replace(token, "[redacted]")
+sys.stdout.write(text)
+'
+}
+
+cleanup() {
+	status=$?
+	if [[ "$status" -ne 0 && "$started" -eq 1 ]]; then
+		echo "---- caddy logs (redacted) ----" >&2
+		docker logs "$container" 2>&1 | redact >&2 || true
+	fi
+	docker rm -f "$container" >/dev/null 2>&1 || true
+	if [[ -f "$tmp/pids" ]]; then
+		while read -r pid; do
+			kill "$pid" >/dev/null 2>&1 || true
+		done <"$tmp/pids"
+	fi
+	rm -rf "$tmp"
+	exit "$status"
+}
+trap cleanup EXIT
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
 
 # Throwaway CA and a pi.hole certificate. Keys stay in $tmp and are removed on exit.
 openssl req -x509 -newkey rsa:2048 -nodes \
@@ -230,19 +291,26 @@ chmod 644 "$tmp/bad-ca.pem" "$tmp/bad.crt"
 pihole_port=18443
 netdata_port=19998
 kuma_port=18001
-python3 - "$tmp/Caddyfile" "$pihole_port" "$netdata_port" "$kuma_port" <<'PY'
+# Throwaway local fixture only. The production listener has no assigned port.
+control_port=18444
+python3 - "$tmp/Caddyfile" "$pihole_port" "$netdata_port" "$kuma_port" "$control_port" <<'PY'
 import pathlib, sys
-dest, pihole, netdata, kuma = sys.argv[1:]
+dest, pihole, netdata, kuma, control = sys.argv[1:]
 text = pathlib.Path("Caddyfile").read_text()
 text = text.replace("https://127.0.0.1:443", f"https://127.0.0.1:{pihole}")
 text = text.replace("127.0.0.1:19999", f"127.0.0.1:{netdata}")
 text = text.replace("127.0.0.1:3001", f"127.0.0.1:{kuma}")
+text = text.replace("{$HOUSE_CONTROL_HANDLER:control_closed}", "control_https")
+text = text.replace("{$HOUSE_CONTROL_PORT}", control)
+text = text.replace("tls_server_name {$HOUSE_CONTROL_TLS_NAME}",
+                    "tls_server_name pi.hole\n\t\t\ttls_trust_pool file /etc/caddy/pihole-ca.pem")
 pathlib.Path(dest).write_text(text)
 PY
 
 : >"$tmp/pihole.jsonl"
 : >"$tmp/netdata.jsonl"
 : >"$tmp/kuma.jsonl"
+: >"$tmp/house-control.jsonl"
 : >"$tmp/pids"
 python3 "$root/stubs/upstream.py" --name pihole --port "$pihole_port" \
 	--record "$tmp/pihole.jsonl" --cert "$tmp/pi.crt" --key "$tmp/pi.key" \
@@ -254,6 +322,11 @@ python3 "$root/stubs/upstream.py" --name netdata --port "$netdata_port" \
 echo $! >>"$tmp/pids"
 python3 "$root/stubs/upstream.py" --name kuma --port "$kuma_port" \
 	--record "$tmp/kuma.jsonl" >"$tmp/kuma.err" 2>&1 &
+echo $! >>"$tmp/pids"
+
+python3 "$root/stubs/upstream.py" --name house-control --port "$control_port" \
+    --record "$tmp/house-control.jsonl" --cert "$tmp/pi.crt" --key "$tmp/pi.key" \
+    >"$tmp/house-control.err" 2>&1 &
 echo $! >>"$tmp/pids"
 
 wait_code() {
@@ -271,9 +344,11 @@ wait_code() {
 wait_code "https://127.0.0.1:${pihole_port}/ready" 200
 wait_code "http://127.0.0.1:${netdata_port}/ready" 200
 wait_code "http://127.0.0.1:${kuma_port}/ready" 200
+wait_code "https://127.0.0.1:${control_port}/ready" 200
 : >"$tmp/pihole.jsonl"
 : >"$tmp/netdata.jsonl"
 : >"$tmp/kuma.jsonl"
+: >"$tmp/house-control.jsonl"
 
 if ! docker image inspect caddy:2 >/dev/null 2>&1; then
 	docker pull caddy:2 >/dev/null
@@ -301,7 +376,7 @@ docker run -d --name "$container" \
 	caddy:2 caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 started=1
 jwt='fake-jwt-not-a-secret'
-base='http://127.0.0.1:8447'
+base='http://127.0.0.1:8448'
 public_host=(-H 'Host: pistats.thestreetfam.com')
 for i in $(seq 1 50); do
 	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 \
@@ -314,6 +389,7 @@ done
 [[ "$code" == "403" ]] || die "public Host /healthz was ${code:-none}, expected 403"
 
 common=(
+	-H "Authorization: Bearer fixture-control-only"
 	-H 'Host: pistats.thestreetfam.com'
 	-H "Cf-Access-Jwt-Assertion: ${jwt}"
 	-H "CF-Access-Client-Id: fake-access-client-id"
@@ -322,15 +398,35 @@ common=(
 	-H "X-FTL-SID: fake-sid-not-a-secret"
 )
 
-python3 - "$base" <<'PY' | while IFS=$'\t' read -r method path; do
-import json, sys
-base = sys.argv[1]
+# Keep the exact requests for comparison with what the stubs receive.
+python3 - >"$tmp/requests.tsv" <<'PY'
+import json
+samples = {
+    "/api/lists/": "https%3A%2F%2Ffixture.test%2Fcanary-not-a-secret.txt",
+    "/api/groups/": "Guest%20devices",
+    "/api/clients/": "192.0.2.20",
+    "/api/config/dns/hosts/": "192.0.2.10%20printer.test",
+    "/api/config/dns/cnameRecords/": "alias.test%2Cprinter.test",
+}
 for row in json.load(open("allowlist.json")):
-    print(f"{row['method']}\t{row['path']}")
+    if "prefix" in row:
+        prefix = row["prefix"]
+        path = prefix + samples.get(prefix, "ads.example.test")
+    else:
+        path = row["path"]
+    queries = [""]
+    if row["method"] != "GET":
+        if path.startswith("/api/lists"):
+            queries = ["?type=block", "?type=allow"]
+        elif path.startswith("/api/config/dns/"):
+            queries = ["?restart=false"]
+    for query in queries:
+        print(row["upstream"], row["method"], path + query, sep="\t")
 PY
-	if [[ "$method" == "POST" ]]; then
+while IFS=$'\t' read -r _ method path; do
+	if [[ "$method" == "POST" || "$method" == "PUT" ]]; then
 		code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 \
-			-X POST -H 'Content-Type: application/json' --data-binary '{}' \
+			-X "$method" -H 'Content-Type: application/json' --data-binary '{}' \
 			"${common[@]}" "$base$path" || true)
 	else
 		code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 \
@@ -340,7 +436,7 @@ PY
 		2*) ;;
 		*) die "$method $path returned $code, expected 2xx" ;;
 	esac
-done
+done <"$tmp/requests.tsv"
 say "allow: every allowlist row returned 2xx"
 
 # Query strings are forwarded upstream and must not appear in the access log.
@@ -350,9 +446,43 @@ curl -sS -o /dev/null --max-time 5 "${common[@]}" \
 	"$base/netdata/api/v1/data?chart=canary-not-a-secret" || die "netdata query forward failed"
 
 denied=(
+	"GET /house-control/services/unknown"
+	"POST /house-control/services/letters/restart"
+	"POST /house-control/services/site/restart"
+	"GET /house-control/containers/unlisted"
+	"POST /house-control/containers/unlisted/restart"
+	"POST /house-control/containers/mediaflow/delete"
+	"POST /house-control/services/pihole/restart?other=1"
+	"POST /house-control/services/pihole/restart/extra"
+	"GET /house-control/services/PIHOLE"
+	"GET /house-control/monitors/unknown"
+	"POST /house-control/monitors/unknown/pause"
+	"POST /house-control/monitors/internet-unbound/edit"
+	"POST /house-control/backup/restore"
+	"GET /house-control/backup/start"
+	"GET /homeassistant/api/states"
 	"PUT /api/config/dns"
 	"GET /admin/"
-	"DELETE /api/domains/deny/exact/x"
+	"PUT /api/config"
+	"POST /api/action/restartdns"
+	"POST /api/action/flush"
+	"POST /api/teleporter"
+	"PUT /api/config/dns/queryLogging/true"
+	"PUT /api/config/dns/extra/value"
+	"PUT /api/config/dns/hosts/192.0.2.10%20printer.test"
+	"DELETE /api/config/dns/hosts/192.0.2.10%20printer.test?restart=true"
+	"PUT /api/config/dns/hosts/192.0.2.10%20printer.test?restart=false&extra=1"
+	"DELETE /api/config/dns/cnameRecords/alias.test%2Cprinter.test"
+	"PUT /api/config/dns/cnameRecords/alias.test%2Cprinter.test?restart=true"
+	"DELETE /api/config/dns/cnameRecords/alias.test%2Cprinter.test?restart=false&restart=true"
+	"PUT /api/extra/value"
+	"PUT /api/domains/other/exact/x"
+	"DELETE /api/domains/deny/other/x"
+	"POST /api/domains/deny/exact/x"
+	"PUT /api/groups/"
+	"GET /api/clients/x"
+	"DELETE /api/lists/https://fixture.test/file?type=block"
+	"PUT /api/lists/a/b?type=allow"
 	"GET /api/teleporter"
 	"GET /kuma/dashboard"
 	"GET /netdata/"
@@ -370,7 +500,7 @@ denied=(
 	"GET /api/config/dns"
 	"POST /api/config/dns/hosts"
 	"DELETE /api/domains/deny/exact"
-	"GET /api/domains/deny/exact/extra"
+	"GET /api/domains/deny/exact/x/extra"
 	"POST /api/info/login"
 	"GET /netdata/api/v1/info/extra"
 	"POST /netdata/api/v1/data"
@@ -379,13 +509,13 @@ denied=(
 	"GET /api/padd"
 	"GET /metrics"
 	"GET /api/v1/info"
-	"POST /api/clients"
+	"POST /api/clients/x"
 	"DELETE /api/queries"
 	"GET /kuma/"
 	"GET /netdata/api/"
 	"OPTIONS /api/stats/summary"
 	"GET /api/search"
-	"POST /api/lists"
+	"POST /api/lists/x"
 	"GET /admin"
 	"GET /api/action/flush"
 	"GET /api/queries/"
@@ -455,10 +585,12 @@ python3 - "$tmp" <<'PY'
 import json, sys
 from pathlib import Path
 tmp = Path(sys.argv[1])
-allow = json.loads(Path("allowlist.json").read_text())
 by_up = {}
-for row in allow:
-    by_up.setdefault(row["upstream"], set()).add((row["method"], row["path"]))
+for line in (tmp / "requests.tsv").read_text().splitlines():
+    upstream, method, path = line.split("\t")
+    by_up.setdefault(upstream, set()).add((method, path))
+by_up["pihole"].add(("GET", "/api/queries?n=canary-not-a-secret"))
+by_up["netdata"].add(("GET", "/netdata/api/v1/data?chart=canary-not-a-secret"))
 
 def load(name):
     path = tmp / f"{name}.jsonl"
@@ -486,10 +618,16 @@ kuma = load("kuma")
 if not pihole or not netdata or not kuma:
     sys.exit("a stub recorded no requests")
 
-def check(rows, upstream, rewrite):
+def check(rows, upstream):
+    received = set()
     saw_sid = False
     for row in rows:
         keys = {key.lower() for key in row["headers"]}
+        if upstream == "house-control":
+            if "x-ftl-sid" in keys or row["headers"].get("authorization") != "Bearer fixture-control-only":
+                sys.exit("wrong house control headers")
+        elif "authorization" in keys:
+            sys.exit("control credential escaped to another upstream")
         if keys & banned:
             sys.exit(f"{upstream} saw a stripped header: {sorted(keys & banned)}")
         blob = json.dumps(row["headers"])
@@ -500,7 +638,7 @@ def check(rows, upstream, rewrite):
             sys.exit(f"{upstream} saw a request with no JWT")
         if row["headers"].get("x-ftl-sid") == "fake-sid-not-a-secret":
             saw_sid = True
-        path = row["path"].split("?", 1)[0]
+        path = row["path"]
         if upstream == "netdata":
             if row["path"].startswith("/netdata"):
                 sys.exit(f"netdata prefix was not stripped: {row['path']}")
@@ -511,14 +649,18 @@ def check(rows, upstream, rewrite):
             gateway_path = "/kuma" + path
         else:
             gateway_path = path
+        received.add((row["method"], gateway_path))
         if (row["method"], gateway_path) not in by_up[upstream]:
             sys.exit(f"unexpected {upstream} request {row['method']} {row['path']}")
+    if received != by_up[upstream]:
+        sys.exit(f"missing {upstream} requests: {by_up[upstream] - received}")
     return saw_sid
 
-if not check(pihole, "pihole", None):
+if not check(pihole, "pihole"):
     sys.exit("pihole stub did not see X-FTL-SID")
-check(netdata, "netdata", None)
-check(kuma, "kuma", None)
+check(netdata, "netdata")
+check(kuma, "kuma")
+check(load("house-control"), "house-control")
 joined = "\n".join(path.read_text() for path in (tmp/"pihole.jsonl", tmp/"netdata.jsonl", tmp/"kuma.jsonl"))
 if "/healthz" in joined:
     sys.exit("healthz was proxied")
@@ -592,6 +734,7 @@ banned = (
     "fake-access-client-secret",
     "fake-cookie-not-a-secret",
     "fake-sid-not-a-secret",
+    "fixture-control-only",
 )
 for token in banned:
     if token in raw:

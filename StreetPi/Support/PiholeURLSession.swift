@@ -102,6 +102,8 @@ struct PiholeURLSessionTransport: PiholeTransport {
             return try await http.get(url, headers: headers)
         case "POST":
             return try await http.post(url, headers: headers, body: request.body)
+        case "PUT":
+            return try await http.put(url, headers: headers, body: request.body)
         case "DELETE":
             return try await http.delete(url, headers: headers)
         default:

@@ -83,6 +83,7 @@ struct LargeTypeLabel: UIViewRepresentable {
     var monospaced: Bool
     var style: UIFont.TextStyle
     var color: Color
+    var wrapsDomain = false
 
     func makeUIView(context: Context) -> LargeTypeLine {
         let label = LargeTypeLine()
@@ -100,7 +101,7 @@ struct LargeTypeLabel: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: LargeTypeLine, context: Context) -> CGSize? {
         let font = LargeTypeDrawing.font(style: style, monospaced: monospaced, traits: uiView.traitCollection)
         let limit = LargeTypeDrawing.limit(proposal.width)
-        let height = LargeTypeDrawing.height(of: text, font: font, width: limit)
+        let height = LargeTypeDrawing.height(of: text, font: font, width: limit, wrapsDomain: wrapsDomain)
         let natural = (text as NSString).size(withAttributes: [.font: font]).width
         let width = min(max(ceil(natural), 1), limit)
         return CGSize(width: width, height: height)
@@ -110,6 +111,7 @@ struct LargeTypeLabel: UIViewRepresentable {
         label.source = text
         label.monospaced = monospaced
         label.textStyle = style
+        label.wrapsDomain = wrapsDomain
         label.ink = UIColor(color)
         label.refresh()
     }
@@ -120,6 +122,7 @@ final class LargeTypeLine: UILabel {
     var source = ""
     var monospaced = false
     var textStyle: UIFont.TextStyle = .body
+    var wrapsDomain = false
     var ink = UIColor.label
     private var stamp = ""
     private var painted = UIColor.label
@@ -145,11 +148,14 @@ final class LargeTypeLine: UILabel {
     func refresh() {
         let width = bounds.width > 1 ? bounds.width : CGFloat.greatestFiniteMagnitude
         let font = LargeTypeDrawing.font(style: textStyle, monospaced: monospaced, traits: traitCollection)
-        let mark = "\(source)|\(width)|\(font.pointSize)|\(monospaced)"
+        let mark = "\(source)|\(width)|\(font.pointSize)|\(monospaced)|\(wrapsDomain)"
         guard mark != stamp || painted != ink else { return }
         stamp = mark
         painted = ink
-        attributedText = LargeTypeDrawing.attributed(source, font: font, color: ink, width: width)
+        lineBreakMode = wrapsDomain ? .byCharWrapping : .byWordWrapping
+        attributedText = LargeTypeDrawing.attributed(
+            source, font: font, color: ink, width: width, wrapsDomain: wrapsDomain
+        )
         accessibilityLabel = source
     }
 }
@@ -302,12 +308,22 @@ private enum LargeTypeDrawing {
         return width
     }
 
-    static func attributed(_ text: String, font: UIFont, color: UIColor, width: CGFloat) -> NSAttributedString {
+    static func attributed(
+        _ text: String, font: UIFont, color: UIColor, width: CGFloat, wrapsDomain: Bool
+    ) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.hyphenationFactor = 0
-        paragraph.lineBreakMode = .byWordWrapping
+        paragraph.lineBreakMode = wrapsDomain ? .byCharWrapping : .byWordWrapping
+        let display: String
+        if wrapsDomain {
+            display = LargeTypeWrap.domainLines(text) { line in
+                (line as NSString).size(withAttributes: [.font: font]).width <= width
+            }
+        } else {
+            display = wrapped(text, font: font, width: width)
+        }
         return NSAttributedString(
-            string: wrapped(text, font: font, width: width),
+            string: display,
             attributes: [
                 .font: font,
                 .foregroundColor: color,
@@ -316,8 +332,8 @@ private enum LargeTypeDrawing {
         )
     }
 
-    static func height(of text: String, font: UIFont, width: CGFloat) -> CGFloat {
-        let sample = attributed(text, font: font, color: .label, width: width)
+    static func height(of text: String, font: UIFont, width: CGFloat, wrapsDomain: Bool = false) -> CGFloat {
+        let sample = attributed(text, font: font, color: .label, width: width, wrapsDomain: wrapsDomain)
         let rect = sample.boundingRect(
             with: CGSize(width: width, height: 10_000),
             options: [.usesLineFragmentOrigin, .usesFontLeading],

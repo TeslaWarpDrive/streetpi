@@ -6,13 +6,22 @@ final class PiholeActionTests: XCTestCase {
         let transport = ScriptedPiholeTransport(steps: [
             .json(200, #"{"session":{"sid":"sid-a","validity":1800}}"#),
             .json(200, #"{"blocking":"disabled","timer":30}"#),
+            .json(200, #"{"blocking":"disabled","timer":30}"#),
+            .json(200, #"{"blocking":"disabled","timer":300}"#),
             .json(200, #"{"blocking":"disabled","timer":300}"#),
             .json(200, #"{"blocking":"disabled","timer":1800}"#),
+            .json(200, #"{"blocking":"disabled","timer":1800}"#),
+            .json(200, #"{"blocking":"disabled","timer":720}"#),
             .json(200, #"{"blocking":"disabled","timer":720}"#),
             .json(200, #"{"blocking":"enabled","timer":null}"#),
+            .json(200, #"{"blocking":"enabled","timer":null}"#),
             .json(200, #"{"domains":[{"domain":"ads.example.test"}]}"#),
+            .json(200, #"{"domains":[{"domain":"ads.example.test","enabled":true,"kind":"exact","type":"deny"}]}"#),
             .json(200, #"{"processed":{"success":[{"item":"news.example.test"}],"errors":[]}}"#),
+            .json(200, #"{"domains":[{"domain":"news.example.test","enabled":true}]}"#),
+            .json(200, #"{"gravity":{"last_update":100}}"#),
             ScriptedPiholeTransport.Step(status: 200, body: gravityBody),
+            .json(200, #"{"gravity":{"last_update":200,"domains_being_blocked":4321}}"#),
         ])
         let client = makeClient(transport)
         let pause30 = try await send(.pauseAdBlocking(.thirtySeconds), client: client)
@@ -36,24 +45,25 @@ final class PiholeActionTests: XCTestCase {
         XCTAssertEqual(blocked.domainDetail, "Blocked")
         XCTAssertEqual(allowed.domainName, "news.example.test")
         XCTAssertTrue(gravity.detail.contains("4321"))
-        XCTAssertEqual(gravity.listsUpdatedAt, .streetFixtureNow)
+        XCTAssertEqual(gravity.listsUpdatedAt, Date(timeIntervalSince1970: 200))
 
-        XCTAssertEqual(transport.sent[1].body, Data("{\"blocking\":false,\"timer\":30}".utf8))
-        XCTAssertEqual(transport.sent[2].body, Data("{\"blocking\":false,\"timer\":300}".utf8))
-        XCTAssertEqual(transport.sent[3].body, Data("{\"blocking\":false,\"timer\":1800}".utf8))
-        XCTAssertEqual(transport.sent[4].body, Data("{\"blocking\":false,\"timer\":720}".utf8))
-        XCTAssertEqual(transport.sent[5].body, Data("{\"blocking\":true,\"timer\":null}".utf8))
+        let posts = transport.sent.filter { $0.method == "POST" }
+        XCTAssertEqual(posts[1].body, Data("{\"blocking\":false,\"timer\":30}".utf8))
+        XCTAssertEqual(posts[2].body, Data("{\"blocking\":false,\"timer\":300}".utf8))
+        XCTAssertEqual(posts[3].body, Data("{\"blocking\":false,\"timer\":1800}".utf8))
+        XCTAssertEqual(posts[4].body, Data("{\"blocking\":false,\"timer\":720}".utf8))
+        XCTAssertEqual(posts[5].body, Data("{\"blocking\":true,\"timer\":null}".utf8))
         let paths = transport.sent.map { "\($0.method) \($0.path)" }
         XCTAssertEqual(paths, [
             "POST /api/auth",
-            "POST /api/dns/blocking",
-            "POST /api/dns/blocking",
-            "POST /api/dns/blocking",
-            "POST /api/dns/blocking",
-            "POST /api/dns/blocking",
-            "POST /api/domains/deny/exact",
-            "POST /api/domains/allow/exact",
-            "POST /api/action/gravity",
+            "POST /api/dns/blocking", "GET /api/dns/blocking",
+            "POST /api/dns/blocking", "GET /api/dns/blocking",
+            "POST /api/dns/blocking", "GET /api/dns/blocking",
+            "POST /api/dns/blocking", "GET /api/dns/blocking",
+            "POST /api/dns/blocking", "GET /api/dns/blocking",
+            "POST /api/domains/deny/exact", "GET /api/domains/deny/exact",
+            "POST /api/domains/allow/exact", "GET /api/domains/allow/exact",
+            "GET /api/stats/summary", "POST /api/action/gravity", "GET /api/stats/summary",
         ])
         let writes = transport.sent.filter { $0.path != "/api/auth" }
         XCTAssertTrue(writes.allSatisfy { $0.headers[FTLSessionPolicy.sidHeader] == "sid-a" })
@@ -70,16 +80,134 @@ final class PiholeActionTests: XCTestCase {
     func testTheDeskFollowsThePiAnswer() async throws {
         let transport = ScriptedPiholeTransport(steps: [
             .json(200, #"{"session":{"sid":"sid-a","validity":1800}}"#),
+            .json(200, #"{"blocking":"disabled","timer":300}"#),
             .json(200, #"{"blocking":"disabled","timer":30.0}"#),
         ])
         let client = makeClient(transport)
         let receipt = try await send(.pauseAdBlocking(.fiveMinutes), client: client)
         let desk = DNSDesk.houseFixture.adopting(receipt)
+        XCTAssertTrue(receipt.pending, "The requested duration did not take effect.")
         XCTAssertEqual(desk.blocking.pause, .thirtySeconds)
         XCTAssertNotEqual(desk.blocking.pause, .fiveMinutes)
         let asked = DNSDesk.houseFixture.applying(.pauseAdBlocking(.fiveMinutes))
         XCTAssertEqual(asked.blocking.pause, .fiveMinutes)
         XCTAssertNotEqual(desk, asked)
+    }
+
+    func testFractionalTimerReflectsElapsedTimeAndResumeMustReadEnabled() async throws {
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a"}}"#),
+            .json(200, #"{"blocking":"disabled","timer":30}"#),
+            .json(200, #"{"blocking":"disabled","timer":29.6}"#),
+            .json(200, #"{"blocking":"enabled"}"#),
+            .json(200, #"{"blocking":"disabled","timer":24}"#),
+        ])
+        let client = makeClient(transport)
+        let pause = try await send(.pauseAdBlocking(.thirtySeconds), client: client)
+        XCTAssertFalse(pause.pending)
+        XCTAssertEqual(pause.blocking?.pauseEndsAt, Date.streetFixtureNow.addingTimeInterval(29))
+        let resume = try await send(.resumeAdBlocking, client: client)
+        XCTAssertTrue(resume.pending)
+        XCTAssertEqual(resume.blocking?.enabled, false)
+    }
+
+    func testInternationalExactRuleVerifiesEitherReturnedSpelling() async throws {
+        for (name, spelling) in [
+            ("bücher.example", #","unicode":"bücher.example""#),
+            ("xn--bcher-kva.example", "")
+        ] {
+            let transport = ScriptedPiholeTransport(steps: [
+                .json(200, #"{"session":{"sid":"fixture"}}"#), .json(201, "{}"),
+                .json(200, """
+                {"domains":[{"domain":"xn--bcher-kva.example"\(spelling),"enabled":true,"kind":"exact","type":"deny"}]}
+                """)
+            ])
+            let receipt = try await send(.blockDomain(named: name), client: makeClient(transport))
+            XCTAssertFalse(receipt.pending)
+            XCTAssertEqual(receipt.domainName, name)
+        }
+    }
+
+    func testReadbackNeverConfirmsMissingDisabledOrDifferentRules() async throws {
+        for read in [
+            ScriptedPiholeTransport.Step.json(200, #"{"domains":[]}"#),
+            .json(200, #"{"domains":[{"domain":"ads.example.test","enabled":false}]}"#),
+            .json(200, #"{"domains":[{"domain":"ads.example.test","enabled":true,"type":"allow"}]}"#),
+            .json(200, #"{"domains":[{"domain":"ads.example.test","enabled":true,"kind":"regex"}]}"#),
+            .json(200, #"{"domains":[{"domain":"other.example.test","enabled":true}]}"#),
+            .json(200, #"{"domains":[{"domain":"ads.example.test"}]}"#),
+            .fail(.offline),
+        ] {
+            let transport = ScriptedPiholeTransport(steps: [
+                .json(200, #"{"session":{"sid":"sid-a"}}"#), .json(201, "{}"), read,
+            ])
+            let receipt = try await send(.blockDomain(named: "ads.example.test"), client: makeClient(transport))
+            XCTAssertTrue(receipt.pending)
+            XCTAssertEqual(DNSDesk.houseFixture.adopting(receipt), .houseFixture)
+            XCTAssertEqual(transport.sent.map(\.method), ["POST", "POST", "GET"])
+        }
+    }
+
+    func testAVerifiedBlockOrAllowShowsOnTheDomainsRules() async throws {
+        let blockTransport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a"}}"#),
+            .json(201, "{}"),
+            .json(200, #"{"domains":[{"domain":"track.example.test","enabled":true,"kind":"exact","type":"deny"}]}"#),
+        ])
+        let blocked = try await send(.blockDomain(named: "track.example.test"), client: makeClient(blockTransport))
+        XCTAssertFalse(blocked.pending)
+        XCTAssertEqual(blocked.domainExact, true)
+        let afterBlock = DNSDesk.houseFixture.adopting(blocked)
+        XCTAssertTrue(afterBlock.domainRules.contains {
+            $0.name == "track.example.test" && $0.denied && $0.exact && $0.enabled
+        })
+        XCTAssertTrue(afterBlock.domains.contains { $0.name == "track.example.test" && $0.detail == "Blocked" })
+        XCTAssertTrue(afterBlock.domainRules.contains { $0.name == "ads.example.test" && $0.exact })
+
+        let allowTransport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a"}}"#),
+            .json(200, #"{"processed":{"success":[{"item":"open.example.test"}],"errors":[]}}"#),
+            .json(200, #"{"domains":[{"domain":"open.example.test","enabled":true,"kind":"exact","type":"allow"}]}"#),
+        ])
+        let allowed = try await send(.allowDomain(named: "open.example.test"), client: makeClient(allowTransport))
+        XCTAssertFalse(allowed.pending)
+        XCTAssertEqual(allowed.domainExact, true)
+        let afterAllow = DNSDesk.houseFixture.adopting(allowed)
+        XCTAssertTrue(afterAllow.domainRules.contains {
+            $0.name == "open.example.test" && !$0.denied && $0.exact && $0.enabled
+        })
+        XCTAssertTrue(afterAllow.domains.contains { $0.name == "open.example.test" && $0.detail == "Allowed" })
+    }
+
+    func testNoSuccessForAContradictionMissingTimerOrLostResponse() async throws {
+        for read in [
+            ScriptedPiholeTransport.Step.json(200, #"{"blocking":"enabled"}"#),
+            .json(200, #"{"blocking":"disabled","timer":null}"#),
+            .json(200, #"{"blocking":"disabled","timer":3600}"#),
+            .json(200, #"{"blocking":"disabled","timer":true}"#),
+            .json(200, #"{"blocking":"disabled","timer":1e90}"#),
+            .fail(.offline),
+        ] {
+            let transport = ScriptedPiholeTransport(steps: [
+                .json(200, #"{"session":{"sid":"sid-a"}}"#),
+                .json(200, #"{"blocking":"disabled","timer":30}"#), read,
+            ])
+            let receipt = try await send(.pauseAdBlocking(.thirtySeconds), client: makeClient(transport))
+            XCTAssertTrue(receipt.pending)
+            XCTAssertEqual(transport.sent.count, 3)
+        }
+    }
+
+    func testOldGravityStampCannotVerifyAnUpdate() async throws {
+        let transport = ScriptedPiholeTransport(steps: [
+            .json(200, #"{"session":{"sid":"sid-a"}}"#),
+            .json(200, #"{"gravity":{"last_update":200}}"#),
+            ScriptedPiholeTransport.Step(status: 200, body: gravityBody),
+            .json(200, #"{"gravity":{"last_update":200}}"#),
+        ])
+        let receipt = try await send(.updateBlockLists, client: makeClient(transport))
+        XCTAssertTrue(receipt.pending)
+        XCTAssertNil(receipt.listsUpdatedAt)
     }
 
     func testFailuresStayInPlainWords() async {
@@ -103,6 +231,7 @@ final class PiholeActionTests: XCTestCase {
 
         let busy = ScriptedPiholeTransport(steps: [
             .json(200, #"{"session":{"sid":"sid-a","validity":1800}}"#),
+            .json(200, #"{"gravity":{"last_update":100}}"#),
             .json(409, #"{"error":{"key":"gravity_running"}}"#),
         ])
         let busyClient = makeClient(busy)
@@ -121,6 +250,7 @@ final class PiholeActionTests: XCTestCase {
     func testGravityFailureIsPlain() async {
         let transport = ScriptedPiholeTransport(steps: [
             .json(200, #"{"session":{"sid":"sid-a","validity":1800}}"#),
+            .json(200, #"{"gravity":{"last_update":100}}"#),
             ScriptedPiholeTransport.Step(status: 200, body: Data("Gravity failed\n".utf8)),
         ])
         let client = makeClient(transport)
@@ -214,7 +344,7 @@ final class PiholeActionTests: XCTestCase {
     }
 
     private func send(_ action: HouseholdAction, client: PiholeClient) async throws -> ActionReceipt {
-        try await PiholeActions.perform(action, client: client, now: .streetFixtureNow)
+        try await PiholeActions.perform(action, client: client)
     }
 
     private var gravityBody: Data {

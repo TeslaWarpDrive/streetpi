@@ -84,7 +84,8 @@ final class PiholeReaderTests: XCTestCase {
         XCTAssertEqual(load.desk.clients.first?.name, "Living room")
         XCTAssertEqual(load.desk.clients.first?.id, "192.0.2.20")
         XCTAssertTrue(transport.sent.contains { $0.path == "/api/stats/top_clients?count=4" })
-        XCTAssertFalse(transport.sent.contains { $0.path == "/api/clients" })
+        XCTAssertTrue(transport.sent.contains { $0.path == "/api/clients" })
+        XCTAssertEqual(load.desk.clientRecords.first?.client, "192.0.2.20")
         XCTAssertFalse(load.desk.textLogFileEnabled)
         XCTAssertTrue(load.desk.listsUpdateKnown)
         let board = AdBlockerHome.ready(load, now: .streetFixtureNow)
@@ -151,6 +152,8 @@ final class PiholeReaderTests: XCTestCase {
             """),
             .json(200, #"{"hosts":["192.0.2.20 printer.fixture.local"]}"#),
             .json(200, #"{"cnameRecords":["camera.fixture.local,printer.fixture.local"]}"#),
+            .json(200, #"{"clients":[{"client":"192.0.2.20","name":"Living room","comment":"House"}]}"#),
+            .json(200, #"{"config":{"webserver":{"api":{"app_sudo":true}}}}"#),
             .json(200, #"{"config":{"dns":{"queryLogging":false}}}"#),
         ]
     }

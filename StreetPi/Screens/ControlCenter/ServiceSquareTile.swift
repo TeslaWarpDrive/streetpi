@@ -34,24 +34,23 @@ struct ServiceSquareTile: View {
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(square.word)
-                    .font(.caption)
-                    .foregroundStyle(palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                FittingText(
+                    text: square.word,
+                    color: palette.secondary,
+                    style: .caption1,
+                    weight: .regular,
+                    identifier: "service-status"
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 3)
             .padding(.vertical, AfterglowShape.line)
             .frame(maxWidth: .infinity, minHeight: readsAsSquare ? squareSide : nil, alignment: .top)
             .background(palette.panel, in: RoundedRectangle(cornerRadius: AfterglowShape.tile, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: AfterglowShape.tile, style: .continuous)
                     .strokeBorder(palette.hairline, lineWidth: 1)
-            }
-            .background(alignment: .topLeading) {
-                SpokenMark(text: square.word)
-                    .frame(width: 1, height: 1)
-                    .accessibilityHidden(true)
             }
         }
         .buttonStyle(.plain)
@@ -82,7 +81,7 @@ struct ServiceSquareTile: View {
     }
 }
 
-/// A title that stays whole. Narrow columns wrap on character boundaries, never with a hyphen.
+/// Narrow tiles break after a slash, then by character if a word still cannot fit.
 struct UnbrokenTitle: UIViewRepresentable {
     var text: String
     var color: Color
@@ -94,82 +93,78 @@ struct UnbrokenTitle: UIViewRepresentable {
         let label = WholeTitleLabel()
         label.numberOfLines = 0
         label.lineBreakMode = .byCharWrapping
+        label.lineBreakStrategy = []
         label.adjustsFontSizeToFitWidth = false
         label.adjustsFontForContentSizeCategory = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.setContentHuggingPriority(.defaultLow, for: .horizontal)
         label.accessibilityIdentifier = "service-title"
-        configure(label)
+        updateUIView(label, context: context)
         return label
     }
 
     func updateUIView(_ label: WholeTitleLabel, context: Context) {
-        configure(label)
-    }
-
-    private func configure(_ label: WholeTitleLabel) {
-        label.source = text
-        label.ink = UIColor(color)
-        label.bold = bold
-        label.textStyle = style
-        label.textAlign = alignment
+        label.title = self
+        label.accessibilityLabel = text
         label.fit()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: WholeTitleLabel, context: Context) -> CGSize? {
-        configure(uiView)
-        let font = Self.font(
-            text: text,
-            bold: bold,
-            style: style,
-            fitting: proposal.width ?? .greatestFiniteMagnitude,
-            traits: uiView.traitCollection
-        )
-        let full = (text as NSString).size(withAttributes: [.font: font])
-        let limit = proposal.width ?? full.width
-        if limit >= full.width - 0.5 {
-            return CGSize(width: ceil(full.width), height: ceil(max(full.height, font.lineHeight)))
-        }
-        let fitted = (text as NSString).boundingRect(
-            with: CGSize(width: limit, height: .greatestFiniteMagnitude),
+        let layout = fittedTitle(width: proposal.width, traits: uiView.traitCollection)
+        let rect = layout.title.boundingRect(
+            with: CGSize(width: layout.width, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font],
             context: nil
-        ).size
-        return CGSize(width: ceil(limit), height: ceil(max(fitted.height, font.lineHeight)))
+        )
+        return CGSize(width: layout.width, height: ceil(rect.height))
     }
 
-    /// One line at the text style when it fits. A narrow default-size tile scales the
-    /// weight down just enough to keep the whole word, instead of wrapping "Streaming".
-    /// Accessibility sizes keep the full text style and wrap.
-    fileprivate static func font(
-        text: String,
-        bold: Bool,
-        style: UIFont.TextStyle,
-        fitting width: CGFloat,
-        traits: UITraitCollection
-    ) -> UIFont {
+    /// Use the same line breaks for SwiftUI measurement and the label's final bounds.
+    fileprivate func fittedTitle(
+        width proposedWidth: CGFloat?, traits: UITraitCollection
+    ) -> (width: CGFloat, title: NSAttributedString) {
         let base = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
         let weight: UIFont.Weight = bold ? .bold : .regular
         let preferred = UIFont.systemFont(ofSize: base.pointSize, weight: weight)
-        guard width.isFinite, width > 1 else { return preferred }
         let full = (text as NSString).size(withAttributes: [.font: preferred]).width
-        guard full > width, traits.preferredContentSizeCategory.isAccessibilityCategory == false else {
-            return preferred
+        let hasSlash = text.contains("/")
+        // Reserve room for rounding in both the proposed and final tile widths.
+        let margin: CGFloat = hasSlash ? 2 : 0
+        let natural = ceil(full + margin)
+        let width = min(proposedWidth ?? natural, natural)
+        let available = width - margin
+        let split = hasSlash && full > available
+        let display = split ? text.replacingOccurrences(of: "/", with: "/\n") : text
+
+        // Fit individual lines only after choosing the breaks. Accessibility sizes stay full size.
+        var font = preferred
+        if width > 1, full > available, !traits.preferredContentSizeCategory.isAccessibilityCategory {
+            let longest = display.components(separatedBy: "\n").map {
+                ($0 as NSString).size(withAttributes: [.font: preferred]).width
+            }.max() ?? full
+            if longest > available {
+                let scale = max(0.7, min(available, width - 1) / longest)
+                font = UIFont.systemFont(ofSize: base.pointSize * scale, weight: weight)
+            }
         }
-        let scaled = max(base.pointSize * 0.7, base.pointSize * (width - 1) / full)
-        return UIFont.systemFont(ofSize: scaled, weight: weight)
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.usesDefaultHyphenation = false
+        paragraph.hyphenationFactor = 0
+        paragraph.lineBreakMode = .byCharWrapping
+        paragraph.lineBreakStrategy = []
+        paragraph.alignment = alignment
+        let title = NSAttributedString(
+            string: display,
+            attributes: [.font: font, .foregroundColor: UIColor(color), .paragraphStyle: paragraph]
+        )
+        return (width, title)
     }
 }
 
-/// Draws a tile name on one line at the default text size, and wraps at accessibility sizes.
+/// SwiftUI can probe several widths before it gives the label its final bounds.
 final class WholeTitleLabel: UILabel {
-    var source = ""
-    var ink = UIColor.label
-    var bold = false
-    var textStyle: UIFont.TextStyle = .caption1
-    var textAlign: NSTextAlignment = .left
-    private var stamp = ""
+    var title: UnbrokenTitle?
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -177,30 +172,11 @@ final class WholeTitleLabel: UILabel {
     }
 
     func fit() {
-        let width = bounds.width > 1 ? bounds.width : .greatestFiniteMagnitude
-        let font = UnbrokenTitle.font(
-            text: source,
-            bold: bold,
-            style: textStyle,
-            fitting: width,
-            traits: traitCollection
-        )
-        let next = "\(source)|\(ink)|\(bold)|\(textStyle.rawValue)|\(width)|\(font.pointSize)"
-        if stamp == next { return }
-        stamp = next
-        textAlignment = textAlign
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.hyphenationFactor = 0
-        paragraph.lineBreakMode = .byCharWrapping
-        paragraph.alignment = textAlign
-        attributedText = NSAttributedString(
-            string: source,
-            attributes: [
-                .font: font,
-                .foregroundColor: ink,
-                .paragraphStyle: paragraph,
-            ]
-        )
-        accessibilityLabel = source
+        guard let title else { return }
+        let width = bounds.width > 0 ? bounds.width : nil
+        let layout = title.fittedTitle(width: width, traits: traitCollection)
+        guard attributedText != layout.title else { return }
+        textAlignment = title.alignment
+        attributedText = layout.title
     }
 }

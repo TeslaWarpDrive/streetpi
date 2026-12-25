@@ -28,6 +28,7 @@ struct AppShell: View {
     var onSetupSave: (String) -> Void = { _ in }
     var onSetupCancel: () -> Void = {}
     var onRefresh: @MainActor () async -> Void = {}
+    var onReadKuma: @MainActor () async -> ServiceReadings.Result
     var piHost: Binding<String> = .constant(LiveEndpoints.house.netdata.absoluteString)
     var hostNote: String?
     var onCommitHost: () -> Void = {}
@@ -81,6 +82,7 @@ struct AppShell: View {
         onSetupSave: @escaping (String) -> Void = { _ in },
         onSetupCancel: @escaping () -> Void = {},
         onRefresh: @escaping @MainActor () async -> Void = {},
+        onReadKuma: @escaping @MainActor () async -> ServiceReadings.Result = { .unchanged },
         piHost: Binding<String> = .constant(LiveEndpoints.house.netdata.absoluteString),
         hostNote: String? = nil,
         onCommitHost: @escaping () -> Void = {},
@@ -126,6 +128,7 @@ struct AppShell: View {
         self.onSetupSave = onSetupSave
         self.onSetupCancel = onSetupCancel
         self.onRefresh = onRefresh
+        self.onReadKuma = onReadKuma
         self.piHost = piHost
         self.hostNote = hostNote
         self.onCommitHost = onCommitHost
@@ -188,6 +191,7 @@ struct AppShell: View {
             .tint(theme.accent)
             .environment(\.streetPiAway, isAway)
             .environment(\.streetPiReachable, canReachPi)
+            .environment(\.streetPiHomeWrites, canReachPi && !isAway)
             .sheet(
                 isPresented: Binding(
                     get: { showAlerts && still == false },
@@ -314,7 +318,8 @@ struct AppShell: View {
     private func houseBody(wide: Bool) -> some View {
         HouseHome(
             board: houseBoard,
-            alertCount: machine.alerts.count,
+            machine: machine,
+            machineReading: machineReading ?? screen.snapshot?.machine,
             wide: wide,
             onRefresh: onRefresh,
             onAlerts: { showAlerts = true },
@@ -323,7 +328,8 @@ struct AppShell: View {
             onOpenBlocker: openBlockerDetail,
             onPauseBlocker: pauseBlocker,
             onOpenDevices: openDevices,
-            onOpenMonitors: { openMonitors() }
+            onOpenMonitors: { openMonitors() },
+            actionNotice: isAway ? nil : actionNotice
         )
     }
 
@@ -388,6 +394,16 @@ struct AppShell: View {
     @ViewBuilder
     private func homeDetail(_ destination: HomeDestination, wide: Bool) -> some View {
         switch destination {
+        case .services:
+            ServiceHub(readings: serviceReadings, wide: wide)
+                .refreshable { await onRefresh() }
+        case .service(let service):
+            ServiceDetail(
+                service: service, readings: serviceReadings, wide: wide, desk: desk,
+                problem: dnsProblem, passwordSaved: passwordSaved, notice: actionNotice,
+                onAction: { onPending($0) }, openDNS: openDNS
+            )
+            .refreshable { await onRefresh() }
         case .devices:
             if let dnsProblem {
                 DNSProblemView(
@@ -547,6 +563,26 @@ private struct NestedBack: View {
 }
 
 private extension AppShell {
+    var serviceReadings: ServiceReadings {
+        let source: ServiceReadings.Source
+        if isAway {
+            source = .mailbox
+        } else if !canReachPi {
+            source = .offline
+        } else {
+            source = awayLive ? .gateway : .home
+        }
+        return ServiceReadings(
+            source: source, board: statusBoard, now: still ? now : Date(),
+            machine: machineReading ?? screen.snapshot?.machine, dns: screen.snapshot?.dns, readKuma: onReadKuma
+        )
+    }
+
+    func openDNS(_ page: DNSPage) {
+        select(.adBlocker)
+        onDNSPage(page)
+    }
+
     var settings: some View {
         NavigationStack {
             settingsBody

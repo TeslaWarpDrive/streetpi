@@ -51,7 +51,7 @@ final class DNSDeskTests: XCTestCase {
         XCTAssertFalse(blob.localizedCaseInsensitiveContains("brandy"))
     }
 
-    func testRoutesKeepReadsAndOnlyThreeWrites() {
+    func testRoutesKeepReadsAndLimitManagementWrites() {
         let paths = DNSAPI.routes.map(\.path)
         XCTAssertTrue(paths.contains("/api/auth"))
         XCTAssertTrue(paths.contains("/api/stats/summary"))
@@ -73,9 +73,40 @@ final class DNSDeskTests: XCTestCase {
                 "/api/domains/deny/exact",
                 "/api/domains/allow/exact",
                 "/api/action/gravity",
+                "/api/lists", "/api/groups", "/api/clients",
             ]
         )
-        XCTAssertTrue(DNSAPI.routes.allSatisfy { $0.method != "PATCH" && $0.method != "PUT" })
+        XCTAssertTrue(DNSAPI.routes.allSatisfy { $0.method != "PATCH" })
+        XCTAssertTrue(DNSAPI.recognizes(method: "PUT", path: "/api/domains/deny/exact/ads.example.test"))
+        XCTAssertTrue(DNSAPI.recognizes(method: "DELETE", path: "/api/domains/allow/exact/news.example.test"))
+        XCTAssertTrue(DNSAPI.recognizes(method: "POST", path: "/api/lists?type=block"))
+        XCTAssertTrue(DNSAPI.recognizes(method: "POST", path: "/api/lists?type=allow"))
+        XCTAssertTrue(
+            DNSAPI.recognizes(
+                method: "PUT",
+                path: "/api/lists/https%3A%2F%2Ffixture.local%2Fblock.txt?type=block"
+            )
+        )
+        XCTAssertTrue(
+            DNSAPI.recognizes(
+                method: "DELETE",
+                path: "/api/lists/https%3A%2F%2Ffixture.local%2Fallow.txt?type=allow"
+            )
+        )
+        XCTAssertFalse(DNSAPI.recognizes(method: "PATCH", path: "/api/config"))
+        XCTAssertFalse(DNSAPI.recognizes(method: "PUT", path: "/api/lists/a/b?type=block"))
+        XCTAssertFalse(DNSAPI.recognizes(method: "DELETE", path: "/api/groups/"))
+        XCTAssertFalse(DNSAPI.recognizes(method: "GET", path: "/api/domains/deny/other/x"))
+        XCTAssertFalse(DNSAPI.recognizes(method: "PUT", path: "/api/config/dns/queryLogging/true"))
+        XCTAssertTrue(DNSAPI.recognizes(method: "DELETE", path: "/api/groups/Guests"))
+        XCTAssertTrue(DNSAPI.recognizes(method: "PUT", path: "/api/clients/192.0.2.20"))
+        XCTAssertTrue(
+            DNSAPI.recognizes(
+                method: "PUT",
+                path: "/api/config/dns/hosts/192.0.2.10%20printer.fixture.local?restart=false"
+            )
+        )
+        XCTAssertFalse(DNSAPI.recognizes(method: "POST", path: "/api/action/restartdns"))
         XCTAssertTrue(DNSAPI.routes.allSatisfy { !$0.path.contains("192.168") && !$0.path.contains("://") })
         XCTAssertFalse(DNSAPI.routes.contains { $0.path.contains("restart") || $0.path.contains("flush") })
         XCTAssertFalse(DNSAPI.routes.contains { $0.path.contains("teleporter") })
@@ -88,8 +119,14 @@ final class DNSDeskTests: XCTestCase {
         XCTAssertFalse(paused.textLogFileEnabled)
         let blocked = paused.applying(.blockDomain(named: "track.example.test"))
         XCTAssertTrue(blocked.domains.contains { $0.name == "track.example.test" && $0.detail == "Blocked" })
+        XCTAssertTrue(blocked.domainRules.contains {
+            $0.name == "track.example.test" && $0.denied && $0.exact && $0.enabled
+        })
         let allowed = blocked.applying(.allowDomain(named: "news.example.test"))
         XCTAssertTrue(allowed.domains.contains { $0.name == "news.example.test" && $0.detail == "Allowed" })
+        XCTAssertTrue(allowed.domainRules.contains {
+            $0.name == "news.example.test" && !$0.denied && $0.exact && $0.enabled
+        })
         XCTAssertEqual(allowed.lists.count, DNSDesk.houseFixture.lists.count)
         let lists = allowed.applying(.updateBlockLists)
         XCTAssertEqual(lists.listsUpdatedAt, .streetFixtureNow)
@@ -101,8 +138,12 @@ final class DNSDeskTests: XCTestCase {
         XCTAssertFalse(PauseLength.presets.contains { $0.title.localizedCaseInsensitiveContains("until") })
     }
 
-    func testThereIsNoPiSideAsk() {
-        XCTAssertTrue(PiSideAsk.changes.isEmpty)
+    func testHouseControlIsSeparateFromPiHoleManagement() {
+        XCTAssertTrue(PiSideAsk.changes.contains { $0.contains("HTTPS house control") })
+        let restart = HouseControl.restartService(.pihole)
+        XCTAssertEqual(restart.writePath, "/house-control/services/pihole/restart")
+        XCTAssertFalse(DNSAPI.recognizes(method: "POST", path: restart.writePath))
+        XCTAssertFalse(PiholeActionRoute.callsTheAPI(.houseControl(restart)))
         XCTAssertFalse(DNSDesk.houseFixture.textLogFileEnabled)
         XCTAssertFalse(DNSDesk.houseFixture.queries.isEmpty)
     }
@@ -143,6 +184,9 @@ final class DNSDeskTests: XCTestCase {
             "/api/action/flush",
             "/api/teleporter",
             "Restart DNS",
+            "/api/action/reload",
+            "/api/config/dns/queryLogging/true",
+            "/api/config/dns/queryLogging/false",
         ]
         var hits: [String] = []
         for folder in ["StreetPi", "StreetPiCore/Sources"] {

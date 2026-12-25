@@ -216,10 +216,11 @@ final class ConnectionModeTests: XCTestCase {
         XCTAssertFalse(ConnectionMode.home.looksAgain(readFailed: false, keyRejected: false))
     }
 
-    func testOfflineHoldsPauseBlockAndAllow() throws {
+    func testOfflineHoldsAllPiWrites() throws {
         let pause = HouseholdAction.pauseAdBlocking(try XCTUnwrap(PauseLength(seconds: 30)))
         let held: [HouseholdAction] = [
             pause, .resumeAdBlocking, .blockDomain(named: "ads.example.test"), .allowDomain(named: "ads.example.test"),
+            .updateBlockLists,
         ]
         let gateway = try gateway()
         let mailbox = try mailbox()
@@ -229,11 +230,38 @@ final class ConnectionModeTests: XCTestCase {
             XCTAssertFalse(ConnectionMode.offline.allows(action))
             XCTAssertFalse(ConnectionMode.awayMailbox(mailbox).allows(action))
         }
-        for action in [HouseholdAction.refresh, .updateBlockLists, .signOutOfAdBlocker] {
+        for action in [HouseholdAction.refresh, .signOutOfAdBlocker] {
             XCTAssertTrue(ConnectionMode.offline.allows(action))
         }
         XCTAssertTrue(ConnectionMode.awayMailbox(mailbox).allows(.refresh))
         XCTAssertFalse(ConnectionMode.awayMailbox(mailbox).allows(.updateBlockLists))
+    }
+
+    func testManagementWritesRequireLiveAccessAndFaceID() throws {
+        let live = ConnectionMode.awayLive(try gateway())
+        let box = ConnectionMode.awayMailbox(try mailbox())
+        let address = "https://fixture.test/list.txt"
+        let writes: [HomeWrite] = [
+            .removeRule(named: "ads.example.test", denied: true, exact: true),
+            .setRule(named: "ads.*", denied: false, exact: false, enabled: false),
+            .addBlockList(address: address), .removeBlockList(address: address),
+            .setBlockList(address: address, enabled: true),
+            .addAllowList(address: address), .removeAllowList(address: address),
+            .setAllowList(address: address, enabled: false),
+            .addGroup(named: "Guests"), .removeGroup(named: "Guests"), .setGroup(named: "Guests", enabled: true),
+            .addClient(named: "192.0.2.1", comment: "Desk"), .removeClient(named: "192.0.2.1"),
+            .setClientComment(named: "192.0.2.1", comment: "Printer"),
+            .addHost(address: "192.0.2.1", hostname: "desk.test"), .removeHost(record: "192.0.2.1 desk.test"),
+            .addCNAME(alias: "alias.test", target: "desk.test"), .removeCNAME(record: "alias.test,desk.test"),
+        ]
+        for write in writes {
+            let action = HouseholdAction.homeWrite(write)
+            XCTAssertTrue(ConnectionMode.home.allows(action))
+            XCTAssertEqual(ActionPolicy.confirmStep(action, mode: live, faceID: .notAsked), .wait)
+            XCTAssertEqual(ActionPolicy.confirmStep(action, mode: live, faceID: .passed), .allow)
+            XCTAssertEqual(ActionPolicy.confirmStep(action, mode: box, faceID: .passed), .refuse)
+            XCTAssertEqual(ActionPolicy.confirmStep(action, mode: .offline, faceID: .passed), .refuse)
+        }
     }
 
     func testFaceIDStaysOnPauseAndGravity() throws {

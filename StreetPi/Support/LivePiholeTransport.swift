@@ -50,6 +50,8 @@ struct LivePiholeTransport: PiholeTransport {
             try await http.get(url, headers: headers)
         case "POST":
             try await http.post(url, headers: headers, body: body)
+        case "PUT":
+            try await http.put(url, headers: headers, body: body)
         case "DELETE":
             try await http.delete(url, headers: headers)
         default:

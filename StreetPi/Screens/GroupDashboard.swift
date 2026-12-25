@@ -51,12 +51,29 @@ struct GroupDashboard: View {
     var wide: Bool
 
     @Environment(\.afterglowPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AfterglowShape.block) {
                 header
                     .reportsLayout("room-header")
+                if !relatedServices.isEmpty {
+                    AfterglowTileGrid(
+                        spacing: Rhythm.line, minimumColumnWidth: 180,
+                        maximumColumns: dynamicTypeSize.isAccessibilitySize ? 1 : 3
+                    ) {
+                        ForEach(relatedServices) { service in
+                            NavigationLink(value: HomeDestination.service(service)) {
+                                ServiceLabel(title: service.rawValue, symbol: service.symbol)
+                                    .font(.headline)
+                                    .foregroundStyle(palette.accent)
+                                    .controlPlate(theme: theme)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 if brief.id == .piHealth, let machine {
                     MachineRings(machine: machine, onOpen: nil)
                 }
@@ -79,6 +96,19 @@ struct GroupDashboard: View {
         }
         .scrollIndicators(.hidden)
         .background(palette.ground.ignoresSafeArea())
+    }
+
+    private var relatedServices: [PiService] {
+        switch brief.id {
+        case .streaming: PiService.Section.streaming.services
+        case .smartHome: PiService.Section.smartHome.services
+        case .remoteHelp: [.rustDesk]
+        case .internet, .adBlockerAndDNS: [.piHole, .unbound]
+        case .monitors: [.kuma]
+        case .backups: [.backup]
+        case .address: [.address]
+        case .piHealth: [.netdata]
+        }
     }
 
     private var header: some View {

@@ -68,7 +68,7 @@ public enum StatusPageFixture {
         monitor(29, "AIOMetadata health (local)", "http"),
         monitor(30, "AIOMetadata (public)", "http"),
         monitor(31, "Container: aiometadata", "docker"),
-        monitor(32, "Container: aiometadata_redis", "docker"),
+        monitor(32, "Container: redis", "docker"),
     ]
 
     private static let smartHome: [StatusMonitor] = [

@@ -198,10 +198,12 @@ public struct StatusPageDocument: Sendable, Equatable {
 public struct StatusBeat: Sendable, Equatable {
     public var status: Int
     public var time: Date
+    public var milliseconds: Int?
 
-    public init(status: Int, time: Date) {
+    public init(status: Int, time: Date, milliseconds: Int? = nil) {
         self.status = status
         self.time = time
+        self.milliseconds = milliseconds
     }
 }
 
@@ -215,10 +217,12 @@ public enum StatusCondition: Sendable, Equatable {
 public struct StatusHistory: Sendable, Equatable {
     public var latest: [Int: StatusBeat]
     public var successes: [Int: StatusBeat]
+    public var failures: [Int: Date]
 
-    public init(latest: [Int: StatusBeat], successes: [Int: StatusBeat]) {
+    public init(latest: [Int: StatusBeat], successes: [Int: StatusBeat], failures: [Int: Date] = [:]) {
         self.latest = latest
         self.successes = successes
+        self.failures = failures
     }
 
     public func condition(for monitorID: Int) -> StatusCondition {
@@ -288,11 +292,15 @@ private struct RawHeartbeats: Decodable {
     var history: StatusHistory {
         var latest: [Int: StatusBeat] = [:]
         var successes: [Int: StatusBeat] = [:]
+        var failures: [Int: Date] = [:]
         for (key, beats) in heartbeatList {
             guard let monitorID = Int(key) else { continue }
             for beat in beats {
                 guard let status = beat.status, let time = beat.parsedTime else { continue }
-                let sample = StatusBeat(status: status, time: time)
+                let sample = StatusBeat(status: status, time: time, milliseconds: beat.milliseconds)
+                if status == 0, failures[monitorID].map({ $0 > time }) != true {
+                    failures[monitorID] = time
+                }
                 if latest[monitorID].map({ $0.time > sample.time }) != true {
                     latest[monitorID] = sample
                 }
@@ -302,13 +310,25 @@ private struct RawHeartbeats: Decodable {
                 }
             }
         }
-        return StatusHistory(latest: latest, successes: successes)
+        return StatusHistory(latest: latest, successes: successes, failures: failures)
     }
 }
 
 private struct RawBeat: Decodable {
     var status: Int?
     var time: String?
+    var milliseconds: Int?
+
+    private enum CodingKeys: String, CodingKey { case status, time, ping }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        status = try values.decodeIfPresent(Int.self, forKey: .status)
+        time = try values.decodeIfPresent(String.self, forKey: .time)
+        if let ping = try? values.decode(Int.self, forKey: .ping), ping >= 0 {
+            milliseconds = ping
+        }
+    }
 
     var parsedTime: Date? {
         guard let time else { return nil }

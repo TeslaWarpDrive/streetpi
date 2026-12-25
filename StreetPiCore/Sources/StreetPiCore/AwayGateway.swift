@@ -114,6 +114,12 @@ public struct AwayPiholeTransport: PiholeTransport {
         if let problem = AwayGatewayReply.problem(status: response.status) {
             throw problem
         }
+        // The gate also returns 404 for closed routes. Even a JSON error cannot
+        // establish that Pi-hole no longer has an item.
+        if response.status == 404,
+           DNSAPI.itemRoutes.contains(where: { request.path.hasPrefix($0.path) }) {
+            throw PiholeProblem.notUnderstood
+        }
         return response
     }
 }

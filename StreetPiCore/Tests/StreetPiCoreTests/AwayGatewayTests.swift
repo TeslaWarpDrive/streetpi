@@ -114,9 +114,18 @@ final class AwayGatewayTests: XCTestCase {
     /// Every call the app can make, written the way the gateway sees it.
     private var appCalls: Set<String> {
         var calls = Set(DNSAPI.routes.map { "\($0.method) \($0.path)" })
+        calls.formUnion(DNSAPI.itemRoutes.map { "\($0.method) \($0.path)*" })
         calls.formUnion(NetdataAPI.routes.map { "\($0.method) /netdata\($0.path)" })
         calls.insert("\(StatusPageAPI.route.method) /kuma\(StatusPageAPI.route.path)")
         calls.insert("\(StatusPageAPI.heartbeatRoute.method) /kuma\(StatusPageAPI.heartbeatRoute.path)")
+        let actions = PiService.allCases.flatMap { HouseControl.actions(for: $0) }
+        let monitorActions = HouseMonitor.catalog.flatMap { monitor in
+            MonitorOperation.allCases.map { HouseControl.monitor(monitor, $0) }
+        }
+        for action in actions + monitorActions {
+            calls.insert("GET " + action.statePath)
+            calls.insert("POST " + action.writePath)
+        }
         calls.insert("GET /healthz")
         return calls
     }
@@ -133,10 +142,14 @@ final class AwayGatewayTests: XCTestCase {
         }
         struct Entry: Decodable {
             var method: String
-            var path: String
+            var path: String?
+            var prefix: String?
         }
         let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
-        let allowed = Set(entries.map { "\($0.method) \($0.path)" })
+        let allowed = try Set(entries.map { entry in
+            let route = try XCTUnwrap(entry.path ?? entry.prefix.map { $0 + "*" })
+            return "\(entry.method) \(route)"
+        })
         XCTAssertEqual(appCalls.subtracting(allowed).sorted(), [], "The gateway refuses these.")
         XCTAssertEqual(allowed.subtracting(appCalls).sorted(), [], "The app never calls these.")
     }
@@ -163,6 +176,87 @@ final class AwayGravityTests: XCTestCase {
             onStep: { log.stepped($0) }
         )
         return (try await flow.run(), log)
+    }
+
+    func testGatewayNotFoundCannotVerifyRuleRemoval() async throws {
+        let missing = ScriptedPiholeTransport.Step.json(404, "Not found")
+        let unknown = ScriptedPiholeTransport.Step.json(404, "{}")
+        let removed = ScriptedPiholeTransport.Step.json(204, "")
+        let gone = ScriptedPiholeTransport.Step.json(200, #"{"domains":[]}"#)
+        let action = HouseholdAction.homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: true))
+        for (write, read) in [(missing, missing), (removed, missing), (removed, unknown), (removed, gone)] {
+            let script = ScriptedPiholeTransport(steps: [Self.signedIn, write, read])
+            let client = PiholeClient(transport: AwayPiholeTransport(base: script), password: { "fixture-password" })
+            let receipt = try await PiholeActions.perform(action, client: client)
+            if read.status == 404 {
+                XCTAssertEqual(receipt, PiholeActions.unconfirmed)
+            } else {
+                XCTAssertEqual(receipt.domainDetail, "Removed")
+            }
+        }
+    }
+
+    func testAwayEditsKeepExistingFieldsAndVerifyTheTarget() async throws {
+        let script = ScriptedPiholeTransport(steps: [
+            Self.signedIn,
+            .json(200, #"{"groups":[{"name":"Guests","enabled":true,"comment":"Guest network"}]}"#),
+            .json(204, ""), .json(200, #"{"groups":[{"name":"Guests","enabled":false}]}"#),
+            .json(200, #"{"clients":[{"client":"192.0.2.1","groups":[2,3]}]}"#),
+            .json(204, ""), .json(200, #"{"clients":[{"client":"192.0.2.1","comment":"Desk"}]}"#),
+            .json(200, """
+            {"lists":[{"address":"https://fixture.test/list","type":"allow","enabled":false,"groups":[]}]}
+            """),
+            .json(204, ""), .json(200, """
+            {"lists":[{"address":"https://fixture.test/list","type":"allow","enabled":true}]}
+            """),
+            summary(100, 5), .json(200, ""), summary(200, 15),
+            .json(200, """
+            {"lists":[{"address":"https://fixture.test/list","type":"allow","enabled":true,"status":3}]}
+            """)
+        ])
+        let client = PiholeClient(transport: AwayPiholeTransport(base: script), password: { "fixture-password" })
+        let log = GravityLog()
+        let flow = AwayGravityFlow(
+            client: client, now: { log.now }, sleep: { log.slept($0) }, onStep: { log.stepped($0) }
+        )
+        for edit in [
+            HomeWrite.setGroup(named: "Guests", enabled: false),
+            .setClientComment(named: "192.0.2.1", comment: "Desk"),
+            .setAllowList(address: "https://fixture.test/list", enabled: true)
+        ] {
+            let receipt = try await PiholeActions.perform(.homeWrite(edit), client: client, awayGravity: flow)
+            XCTAssertFalse(receipt.pending)
+            XCTAssertTrue(receipt.reloadsDesk)
+        }
+        let edits = try script.sent.filter { $0.method == "PUT" }.map { request in
+            let body = try XCTUnwrap(request.body)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        }
+        guard edits.count == 3 else { return XCTFail("Expected one edit per record") }
+        XCTAssertEqual(edits[0]["comment"] as? String, "Guest network")
+        XCTAssertEqual(edits[1]["groups"] as? [Int], [2, 3])
+        XCTAssertEqual(edits[2]["groups"] as? [Int], [])
+    }
+
+    func testAwayListEditChecksTheListAndWaitsForANewerStampAfterACut() async throws {
+        let log = GravityLog()
+        let script = ScriptedPiholeTransport(steps: [
+            Self.signedIn, .json(204, ""), .json(200, #"{"lists":[]}"#),
+            summary(100, 5), .json(524, ""), summary(100, 5), summary(200, 7),
+        ])
+        let client = PiholeClient(transport: AwayPiholeTransport(base: script), password: { "fixture-password" })
+        let flow = AwayGravityFlow(
+            client: client, now: { log.now }, sleep: { log.slept($0) }, onStep: { log.stepped($0) }
+        )
+        let action = HouseholdAction.homeWrite(.removeAllowList(address: "https://fixture.test/open.txt"))
+        XCTAssertTrue(action.runsGravity)
+        let receipt = try await PiholeActions.perform(action, client: client, awayGravity: flow)
+        XCTAssertEqual(receipt.listsUpdatedAt, Date(timeIntervalSince1970: 200))
+        XCTAssertTrue(receipt.reloadsDesk)
+        XCTAssertEqual(script.sent.map(\.path), [
+            "/api/auth", "/api/lists/https%3A%2F%2Ffixture.test%2Fopen.txt?type=allow", "/api/lists",
+            "/api/stats/summary", "/api/action/gravity", "/api/stats/summary", "/api/stats/summary",
+        ])
     }
 
     func testA524MeansCheckBack() async throws {
@@ -415,16 +509,13 @@ final class AwayGravityTests: XCTestCase {
         XCTAssertEqual((0...5).map(AwayGravityFlow.backoffSeconds), [15, 30, 60, 60, 60, 60])
     }
 
-    func testHomeIsUnchanged() async throws {
-        let transport = ScriptedPiholeTransport(steps: [Self.signedIn, .json(524, "")])
+    func testHomeTimeoutDoesNotClaimSuccessOrRepeatTheWrite() async throws {
+        let transport = ScriptedPiholeTransport(steps: [Self.signedIn, summary(100, 5), .json(524, "")])
         let client = PiholeClient(transport: transport, password: { "fixture-password" })
-        do {
-            _ = try await PiholeActions.perform(.updateBlockLists, client: client, now: Date())
-            XCTFail("Expected the 524 to be a failure at home")
-        } catch {
-            XCTAssertEqual(error as? PiholeProblem, .notUnderstood)
-        }
-        XCTAssertEqual(transport.sent.map(\.path), ["/api/auth", "/api/action/gravity"])
+        let receipt = try await PiholeActions.perform(.updateBlockLists, client: client)
+        XCTAssertTrue(receipt.pending)
+        XCTAssertNil(receipt.listsUpdatedAt)
+        XCTAssertEqual(transport.sent.map(\.path), ["/api/auth", "/api/stats/summary", "/api/action/gravity"])
     }
 }
 

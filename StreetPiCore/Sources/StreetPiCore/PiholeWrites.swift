@@ -13,6 +13,7 @@ public enum PiholeProblem: Error, Sendable, Equatable {
     case needsSignIn
     case notUnderstood
     case invalidDomain
+    case invalidDraft
     case invalidPause
     case notSetUp
     case dnsOff
@@ -36,6 +37,8 @@ public enum PiholeProblem: Error, Sendable, Equatable {
             "Sign in again."
         case .invalidDomain:
             "That name does not look right."
+        case .invalidDraft:
+            "That change was not sent."
         case .invalidPause:
             "Choose how long to pause."
         case .busy:
@@ -64,13 +67,15 @@ public enum PiholeProblem: Error, Sendable, Equatable {
         case .refused:
             "The Pi will not do that from this phone. Nothing was changed."
         case .offline:
-            "This phone can't see the Pi right now. Nothing was changed. Raspberry Pi Stats will try again on its own."
+            "This phone can't see the Pi right now. Nothing was changed. BetteriHome will try again on its own."
         case .needsPassword:
             "Enter the app password once. It stays on this phone."
         case .needsSignIn:
             "The sign-in expired. This phone will ask again."
         case .invalidDomain:
             "Use a name like news.example.test."
+        case .invalidDraft:
+            "Nothing was changed."
         case .invalidPause:
             "Pick 30 seconds, 5 minutes, 30 minutes, or a custom length up to a day."
         case .busy:
@@ -84,7 +89,7 @@ public enum PiholeProblem: Error, Sendable, Equatable {
         case .notUnderstood:
             "Nothing was changed."
         case .notSetUp:
-            "Save the app password on this phone, then Raspberry Pi Stats can read the ad blocker."
+            "Save the app password on this phone, then BetteriHome can read the ad blocker."
         case .dnsOff:
             "The Pi answered, and name lookup is off. Nothing was changed."
         case .certificateChanged:

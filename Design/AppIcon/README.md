@@ -1,7 +1,5 @@
-# App icon
+# BetteriHome app icon
 
-The Raspberry Pi Stats app icon: a house with a mint pulse inside an 80% teal-to-violet ring on the dark ground.
+Version 1.2.0 (4) uses the approved artwork converted from JPEG to a 1024×1024 RGB PNG without transparency. The universal iOS catalog entry is [AppIcon.png](../../StreetPi/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png). Xcode derives the other sizes.
 
-`icon.svg` is the source. `build.py` renders it to a 1024×1024 RGB PNG with no alpha. The asset catalog uses that one universal size, and Xcode makes the rest.
-
-The ring gradient was approved for the icon only. Inside the app, the Aurora glow family is still the only gradient.
+The SVG and render script here belong to the earlier icon. Keep their output out of the catalog.

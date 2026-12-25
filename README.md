@@ -1,18 +1,37 @@
-# Raspberry Pi Stats
+# BetteriHome
 
-Raspberry Pi Stats is a native iPhone and iPad app for the Street house. Under the icon the name is Pi Stats, because the full name truncates. One app, one experience. It says what the house is doing in plain English. The GitHub repository stays `streetpi`. The code modules stay `StreetPi` and `StreetPiCore`.
+BetteriHome 1.2.0 (4) is a native iPhone and iPad app for everyone in the Street house. It opens straight to Home. The icon label is BetteriHome. The GitHub repository stays `streetpi` and the code modules stay `StreetPi` and `StreetPiCore`.
 
-The numbers are live. On the home Wi-Fi the app talks straight to the Pi. Away from home it reads the Pi's latest report from a small mailbox, see [Away mode](#away-mode). Tests, previews, and snapshots stay on fake fixtures and never open a socket. See `RELEASE-NOTES.md` for what each sideload changed.
+On home Wi-Fi the app talks straight to the Pi. Away from home it tries the live gateway, then the view-only [mailbox](#away-mode). Tests, previews, and snapshots use fixtures and never open a socket. See `RELEASE-NOTES.md` for what each sideload changed.
 
-Ad blocker & DNS opens the filter. Today shows blocking and a 24-hour chart of lookups. The only writes are a timed pause, blocking one domain, and allowing one domain. Each one asks in plain English first. Clients, groups, lists, local names, and upkeep are read-only. The text log file can be off; lookups are still kept. The app password stays in the Keychain, and the ad blocker's certificate is pinned.
+## Manage Pi services
+
+Open **House > Manage Pi services**. The attention filter shows services with a failed, missing, or old check. **Read Kuma** fetches the latest results. It does not start a new monitor run.
+
+- **Streaming.** Compare local, public, and container checks for AIOStreams, MediaFlow Proxy, and AIOMetadata. At home, **Test page** checks the HTTPS address from this device without credentials or redirects. A response does not prove playback works. Open the dashboard in Safari inside BetteriHome for the service's own controls. BetteriHome does not pass its credentials to Safari.
+- **Pi-hole.** Pause or resume blocking, or enter a domain to inspect its rules and last lookup. From the query log, allow a blocked name or block an allowed name when a new exact rule would take effect. From Domains, allow a blocked name. An exact allow takes priority over a block. Review a new exact allow or deny rule before sending it. **Upkeep** updates the block lists. On either live connection, Domains can also remove a rule or turn it off and back on, including a regex rule. Lists can add, remove, or turn a block list or an allow list off, then update. Add, remove, or turn groups on or off. Add or remove client records or edit their comments. Local names can be added or removed when the app password is allowed to write them. The mailbox and offline views stay read-only. Each change requires confirmation and Face ID. A separate read checks the switch and timer, the enabled rule, a newer list update time, or the matching list. If the app cannot verify the change, refresh before retrying. If Pi-hole refuses a write, the app shows that refusal. Try the site and check the query log to see what happened to the next lookup.
+- **Other services.** Open Netdata charts and container readings, inspect the backup check-in, or check DNS, smart home, and RustDesk monitors. Each service page says what this phone cannot change. The family sites and Letters with Lucy stay page checks.
+- **House control (prepared).** Settings starts empty. Saving a trusted HTTPS origin and its credential in Keychain makes the controls available at home. On a service page, restart that service or one of its listed containers. On Weekly SD backup, start the existing job. On Uptime Kuma, choose a house monitor to pause, resume or check once. Every change requires confirmation and Face ID. The app checks fresh state and independent readings before reporting success. A Pi-hole service restart goes through house control and never calls the Pi-hole DNS restart API.
+
+The [house control contract](docs/house-control.md) lists the targets and checks. This repository does not install the listener. Pi Keeper still needs to provide HTTPS and review the gate. The current tunnel has an HTTP loopback hop, so the app keeps these new controls closed away from home. Mailbox and offline stay view-only.
 
 Pi health is look-only. It shows the processor, temperature, memory, disk, and uptime, plus a day chart. Services and containers are readings. Alerts stay in the app and never name a person. The phone does not keep an SSH key.
+
+### Native streaming settings are blocked
+
+The repository names no HTTPS configuration API for AIOStreams, MediaFlow Proxy or AIOMetadata. Native changes to sources, sorting, filters, proxy settings, posters, details and Redis must wait for documented write and verification calls. BetteriHome does not submit dashboard forms. **Test page** and **Open dashboard** remain available at home only.
+
+### Home Assistant
+
+Settings has an empty HTTPS address and a masked long-lived token field. The Keychain account `homeassistant.longLivedToken` holds this pair separately from house control, Pi-hole and Access. Saving sends nothing. The fixture reader checks `GET /api/` before `GET /api/states` or `GET /api/states/{entity}`. It refuses HTTP, redirects, unrelated entity responses and any connection outside home mode.
+
+The running app still uses Kuma for server health. No trusted listener address, token or approved device service list is supplied here, so device writes remain unavailable. No Home Assistant API route is open on the away gateway. Restarting the server or its container is a separate house control action.
 
 ## Away mode
 
 At home the app talks to the Pi at `192.168.1.78`. Away from home it calls `https://pistats.thestreetfam.com`.
 
-That name is published by the Pi's existing Cloudflare Tunnel, `pi-grok-stats`. Cloudflare Access checks a service token. `cloudflared` protects the hostname with Access, checks the Access JWT, and connects to `http://127.0.0.1:8447`. The public name is the Host, and the gate accepts it. The origin uses `127.0.0.1` because the gate binds IPv4 only. The gate allows only the paths in `gateway/allowlist.json`. Pi Keeper reviews and deploys the gate. The steps, checks, and undo are in `gateway/README.md`. Plain words for the house are in `docs/away-tunnel.md`.
+That name is published by the Pi's existing Cloudflare Tunnel, `pi-grok-stats`. Cloudflare Access checks a service token. `cloudflared` protects the hostname with Access, checks the Access JWT, and connects to `http://127.0.0.1:8448`. The public name is the Host, and the gate accepts it. The origin uses `127.0.0.1` because the gate binds IPv4 only. The gate allows only the paths in `gateway/allowlist.json`. Pi Keeper reviews and deploys the gate. The steps, checks, and undo are in `gateway/README.md`. Plain words for the house are in `docs/away-tunnel.md`.
 
 Brandy does not set this up. Proton VPN can stay on. The phone is calling a public name, not the house address, so the VPN does not have to be off.
 
@@ -20,11 +39,11 @@ The Access token stays in the iOS Keychain. It is not in this repository. If it 
 
 Keep the decrypted IPA private.
 
-The gate does not rate limit. One free Cloudflare rule does, described in `gateway/README.md`. Nothing in this repo changes the Pi, the router, DNS, or the tunnel. The gate allows the app's write paths. This build still shows pause, block, and allow as only at home until the phone calls the tunnel.
+The gate does not rate limit. One free Cloudflare rule does, described in `gateway/README.md`. The prepared gate files allow the same Pi-hole changes and verification reads as at home. **Pi Keeper still needs to deploy the updated gate** before rule edits, list changes, group and client changes, and local name changes work away from home. List changes require a fresh read and a newer gravity update time. Added or enabled lists also need a usable copy after gravity. The gate requires exactly `?restart=false` for host and CNAME writes. The phone never reloads DNS.
 
 The Pi can still push a read-only report to a free Cloudflare Worker, the mailbox: live numbers every 10 seconds and a day of history every 5 minutes. Nothing on the Pi listens for that report, and no router port changes. See `mailbox/README.md`. The tunnel forwards the allowed API calls, including lookup logs and client lists, to the phone. The mailbox does not.
 
-The app looks for the Pi first, for about 1.5 seconds. If the Pi doesn't answer it reads the mailbox instead. It looks again when the app comes to the front, when the network changes, and on pull-to-refresh. It never reads the Wi-Fi name and does nothing in the background.
+The app checks the connection again when it comes to the front, when the network changes, and on pull-to-refresh. It never reads the Wi-Fi name.
 
 Away through the mailbox is view-only. A badge shows how old the numbers are: "Away · updated 12s ago", a stale look after a minute, and "Pi hasn't reported in 3 min" after three. Pausing, the allow and deny lists, the logs, top domains and devices, and the device list show "Only at home".
 
@@ -62,13 +81,15 @@ Cloudflare can see the report in transit, and stores the newest report and a day
 
 ## Look
 
-Aurora, dark only. There is no light palette and no appearance switch. Home is a Briefing and ring gauges for Processor, Temperature, Memory, and Disk. The Porch card and the Lampblack bar meters are retired. The only gradient is the Aurora glow family: the Home aura, the ring arcs, and the headline accent word. The launch film is `StreetPi/Resources/launch-film.mp4`, silent and full-screen on the Aurora ground. Tap to skip. It fades into the Home aura. Reduce Motion shows the poster, then fades, and does not play the video. Replace that one file to change the film. Do not add a second video. `LaunchOverlay` is the seam.
+Home shows household status, monitor and backup checks, and a drawing of the Pi. Tap a part or its matching row to see Temperature, Processor, Memory, or Disk history. The two checks move together. The chart summarizes the available hourly readings from the last day. Open Pi health for the ring gauges or Alerts for the latest warnings. Below the chart, tap the ad blocker to open it or hold to request a pause when available.
+
+The app uses Aurora in dark mode only. Gradients are reserved for the Home aura, ring arcs, and headline accent word.
 
 Keep Home compact and good-looking. A vertical stack is fine when the content fits. When a screen has a lot of data, many stat cards, graphs, or other dense information, do not make it a long one-card column. Choose the arrangement that looks best for that amount of content. There is no fixed column count. Large text must wrap or scroll, and nothing truncates or overlaps. The Home screen follows this.
 
 Tabs are House, Ad blocker, Pi, and Settings. The iPad uses a sidebar.
 
-Closed decisions are in `docs/project-context.md`. The rules are in `AGENTS.md`. Version 1.0.0 still draws the earlier porch screens, in Aurora colors. This section is the rule from 2026-10-24.
+Closed decisions are in `docs/project-context.md`. The rules are in `AGENTS.md`.
 
 ## Layout
 

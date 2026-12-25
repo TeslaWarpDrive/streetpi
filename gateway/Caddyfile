@@ -1,5 +1,5 @@
 # StreetPi away gateway for stock caddy:2. No plugins.
-# Socket is bind 127.0.0.1 port 8447. Site address is http://:8447
+# Socket is bind 127.0.0.1 port 8448. Site address is http://:8448
 # so cloudflared's Host pistats.thestreetfam.com matches a route.
 # Anything that is not a named allowlist matcher returns 404.
 # A missing Cf-Access-Jwt-Assertion header returns 403.
@@ -14,7 +14,7 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri regexp "[?].*$" ""
+				request>uri regexp "^(/api/(domains/(deny|allow)/(exact|regex)|lists|groups|clients|config/dns/(hosts|cnameRecords))/).*$|[?].*$" "$1"
 				request>headers delete
 				resp_headers delete
 			}
@@ -28,6 +28,7 @@
 		header_up -CF-Access-Client-Secret
 		header_up -Cf-Access-Jwt-Assertion
 		header_up -Cookie
+		header_up -Authorization
 		transport http {
 			tls_server_name pi.hole
 			tls_trust_pool file /etc/caddy/pihole-ca.pem
@@ -42,6 +43,7 @@
 		header_up -CF-Access-Client-Secret
 		header_up -Cf-Access-Jwt-Assertion
 		header_up -Cookie
+		header_up -Authorization
 		flush_interval -1
 		transport http {
 			tls_server_name pi.hole
@@ -57,6 +59,7 @@
 		header_up -CF-Access-Client-Secret
 		header_up -Cf-Access-Jwt-Assertion
 		header_up -Cookie
+		header_up -Authorization
 		transport http {
 			tls_server_name pi.hole
 			tls_trust_pool file /etc/caddy/pihole-ca.pem
@@ -73,6 +76,7 @@
 			header_up -CF-Access-Client-Secret
 			header_up -Cf-Access-Jwt-Assertion
 			header_up -Cookie
+			header_up -Authorization
 			transport http {
 				response_header_timeout 30s
 			}
@@ -88,6 +92,7 @@
 			header_up -CF-Access-Client-Secret
 			header_up -Cf-Access-Jwt-Assertion
 			header_up -Cookie
+			header_up -Authorization
 			transport http {
 				response_header_timeout 30s
 			}
@@ -95,16 +100,38 @@
 	}
 }
 
-http://:8447 {
+# Inactive until Pi Keeper provides an HTTPS upstream and secures the away path.
+(house_control) {
+	import {$HOUSE_CONTROL_HANDLER:control_closed}
+}
+
+(control_closed) {
+	respond "Not found" 404
+}
+
+(control_https) {
+	reverse_proxy https://127.0.0.1:{$HOUSE_CONTROL_PORT} {
+		header_up -CF-Access-Client-Id
+		header_up -CF-Access-Client-Secret
+		header_up -Cf-Access-Jwt-Assertion
+		header_up -Cookie
+		header_up -X-FTL-SID
+		transport http {
+			tls_server_name {$HOUSE_CONTROL_TLS_NAME}
+			response_header_timeout 30s
+		}
+	}
+}
+
+http://:8448 {
 	bind 127.0.0.1
 	log {
 		output stdout
 		format filter {
 			wrap json
 			fields {
-				# Keep the path and drop the query string. A backslash
-				# before "?" does not survive adapt, so the class is the mark.
-				request>uri regexp "[?].*$" ""
+				# Drop queries and item values, including encoded list URLs.
+				request>uri regexp "^(/api/(domains/(deny|allow)/(exact|regex)|lists|groups|clients|config/dns/(hosts|cnameRecords))/).*$|[?].*$" "$1"
 				request>headers delete
 				resp_headers delete
 			}
@@ -280,6 +307,92 @@ http://:8447 {
 	handle @allow_post_api_domains_allow_exact {
 		import pihole
 	}
+	@allow_post_api_lists {
+		method POST
+		path /api/lists
+	}
+	handle @allow_post_api_lists {
+		import pihole
+	}
+	@allow_post_api_groups {
+		method POST
+		path /api/groups
+	}
+	handle @allow_post_api_groups {
+		import pihole
+	}
+	@allow_post_api_clients {
+		method POST
+		path /api/clients
+	}
+	handle @allow_post_api_clients {
+		import pihole
+	}
+	# Match the escaped URI so %2F stays inside a single item.
+	@allow_item_domains_deny_exact {
+		method GET PUT DELETE
+		vars_regexp {http.request.uri} ^/api/domains/deny/exact/[^/?]+([?].*)?$
+	}
+	handle @allow_item_domains_deny_exact {
+		import pihole
+	}
+	@allow_item_domains_deny_regex {
+		method GET PUT DELETE
+		vars_regexp {http.request.uri} ^/api/domains/deny/regex/[^/?]+([?].*)?$
+	}
+	handle @allow_item_domains_deny_regex {
+		import pihole
+	}
+	@allow_item_domains_allow_exact {
+		method GET PUT DELETE
+		vars_regexp {http.request.uri} ^/api/domains/allow/exact/[^/?]+([?].*)?$
+	}
+	handle @allow_item_domains_allow_exact {
+		import pihole
+	}
+	@allow_item_domains_allow_regex {
+		method GET PUT DELETE
+		vars_regexp {http.request.uri} ^/api/domains/allow/regex/[^/?]+([?].*)?$
+	}
+	handle @allow_item_domains_allow_regex {
+		import pihole
+	}
+	@allow_item_lists {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/lists/[^/?]+([?].*)?$
+	}
+	handle @allow_item_lists {
+		import pihole
+	}
+	@allow_item_groups {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/groups/[^/?]+([?].*)?$
+	}
+	handle @allow_item_groups {
+		import pihole
+	}
+	@allow_item_clients {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/clients/[^/?]+([?].*)?$
+	}
+	handle @allow_item_clients {
+		import pihole
+	}
+	# Pi-hole defaults to restarting DNS unless the write opts out.
+	@allow_item_config_dns_hosts {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/config/dns/hosts/[^/?]+[?]restart=false$
+	}
+	handle @allow_item_config_dns_hosts {
+		import pihole
+	}
+	@allow_item_config_dns_cnameRecords {
+		method PUT DELETE
+		vars_regexp {http.request.uri} ^/api/config/dns/cnameRecords/[^/?]+[?]restart=false$
+	}
+	handle @allow_item_config_dns_cnameRecords {
+		import pihole
+	}
 	@allow_post_api_action_gravity {
 		method POST
 		path /api/action/gravity
@@ -356,6 +469,76 @@ http://:8447 {
 	}
 	handle @allow_get_kuma_api_status_page_heartbeat_house {
 		import kuma
+	}
+	@control_services_state {
+		method GET
+		vars_regexp {http.request.uri} ^/house-control/services/(pihole|unbound|duckdns|netdata|kuma|aiostreams|mediaflow|aiometadata|homeassistant|homekit|matter|rustdesk)$
+	}
+	handle @control_services_state {
+		import house_control
+	}
+	@control_services_restart {
+		method POST
+		vars_regexp {http.request.uri} ^/house-control/services/(pihole|unbound|duckdns|netdata|kuma|aiostreams|mediaflow|aiometadata|homeassistant|homekit|matter|rustdesk)/restart$
+	}
+	handle @control_services_restart {
+		import house_control
+	}
+	@control_containers_state {
+		method GET
+		vars_regexp {http.request.uri} ^/house-control/containers/(mediaflow-duckdns|aiostreams|mediaflow|mediaflow-caddy|aiometadata|redis|homeassistant|matter-server|rustdesk-hbbs-1|rustdesk-hbbr-1)$
+	}
+	handle @control_containers_state {
+		import house_control
+	}
+	@control_containers_restart {
+		method POST
+		vars_regexp {http.request.uri} ^/house-control/containers/(mediaflow-duckdns|aiostreams|mediaflow|mediaflow-caddy|aiometadata|redis|homeassistant|matter-server|rustdesk-hbbs-1|rustdesk-hbbr-1)/restart$
+	}
+	handle @control_containers_restart {
+		import house_control
+	}
+	@control_monitors_state {
+		method GET
+		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)$
+	}
+	handle @control_monitors_state {
+		import house_control
+	}
+	@control_monitors_pause {
+		method POST
+		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/pause$
+	}
+	handle @control_monitors_pause {
+		import house_control
+	}
+	@control_monitors_resume {
+		method POST
+		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/resume$
+	}
+	handle @control_monitors_resume {
+		import house_control
+	}
+	@control_monitors_force_check {
+		method POST
+		vars_regexp {http.request.uri} ^/house-control/monitors/(streaming-mediaflow-proxy-public|streaming-mediaflow-internal|streaming-container-mediaflow|streaming-container-mediaflow-caddy|streaming-container-mediaflow-duckdns|streaming-aiostreams-health-local|streaming-container-aiostreams|streaming-aiostreams-public|streaming-aiometadata-health-local|streaming-aiometadata-public|streaming-container-aiometadata|streaming-container-redis|smart-home-home-assistant|smart-home-container-homeassistant|smart-home-homekit-bridge-tcp-21064|smart-home-container-matter-server|smart-home-matter-server-tcp-5580|smart-home-homekit-dyson-heat-tcp-21066|smart-home-homekit-living-room-tv-tcp-21067|remote-help-container-rustdesk-hbbs-1|remote-help-container-rustdesk-hbbr-1|remote-help-rustdesk-relay-tcp-21117|remote-help-rustdesk-id-server-tcp-21116|internet-internet|internet-pi-hole-dns|internet-unbound|internet-duckdns-points-home|backups-weekly-sd-backup)/force-check$
+	}
+	handle @control_monitors_force_check {
+		import house_control
+	}
+	@control_backup_state {
+		method GET
+		vars_regexp {http.request.uri} ^/house-control/backup$
+	}
+	handle @control_backup_state {
+		import house_control
+	}
+	@control_backup_start {
+		method POST
+		vars_regexp {http.request.uri} ^/house-control/backup/start$
+	}
+	handle @control_backup_start {
+		import house_control
 	}
 	@allow_get_healthz {
 		method GET

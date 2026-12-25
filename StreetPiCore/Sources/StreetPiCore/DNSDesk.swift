@@ -36,6 +36,14 @@ public struct DNSDesk: Sendable, Equatable, Codable {
     public var reportedBlocked: Int?
     /// Why the away day chart is empty. Nil keeps the waiting line, or the hours when they exist.
     public var dayChartNote: String?
+    /// Configured client records from GET /api/clients. Activity stays in `clients`.
+    public var clientRecords: [DNSClientRecord]
+    public var groupRecords: [DNSGroupRecord]
+    public var domainRules: [DNSDomainRule]
+    public var hostRecords: [DNSHostRecord]
+    public var cnameRecords: [DNSCnameRecord]
+    /// Nil when the Pi did not say. False when the app password cannot write config.
+    public var localNamesWritable: Bool?
 
     public init(
         textLogFileEnabled: Bool,
@@ -64,7 +72,13 @@ public struct DNSDesk: Sendable, Equatable, Codable {
         liveReadNote: String? = nil,
         textLogReadNote: String? = nil,
         clientsNote: String? = nil,
-        dayChartNote: String? = nil
+        dayChartNote: String? = nil,
+        clientRecords: [DNSClientRecord] = [],
+        groupRecords: [DNSGroupRecord] = [],
+        domainRules: [DNSDomainRule] = [],
+        hostRecords: [DNSHostRecord] = [],
+        cnameRecords: [DNSCnameRecord] = [],
+        localNamesWritable: Bool? = nil
     ) {
         self.textLogFileEnabled = textLogFileEnabled
         self.blocking = blocking
@@ -93,6 +107,12 @@ public struct DNSDesk: Sendable, Equatable, Codable {
         self.liveReadNote = liveReadNote
         self.textLogReadNote = textLogReadNote
         self.dayChartNote = dayChartNote
+        self.clientRecords = clientRecords
+        self.groupRecords = groupRecords
+        self.domainRules = domainRules
+        self.hostRecords = hostRecords
+        self.cnameRecords = cnameRecords
+        self.localNamesWritable = localNamesWritable
     }
 
     public var queriesToday: Int {
@@ -151,11 +171,27 @@ extension DNSDesk {
                 NamedRow(id: "news", name: "news.example.test", detail: "Allowed"),
             ],
             lists: [
-                DNSListRow(id: "block", name: "House block list", host: "fixture.local", enabled: true),
-                DNSListRow(id: "allow", name: "House allow list", host: "fixture.local", enabled: true),
+                DNSListRow(
+                    id: "block",
+                    name: "House block list",
+                    host: "fixture.local",
+                    enabled: true,
+                    address: "https://fixture.local/block.txt",
+                    kind: "block",
+                    comment: "House block list"
+                ),
+                DNSListRow(
+                    id: "allow",
+                    name: "House allow list",
+                    host: "fixture.local",
+                    enabled: true,
+                    address: "https://fixture.local/allow.txt",
+                    kind: "allow",
+                    comment: "House allow list"
+                ),
             ],
             hosts: [
-                NamedRow(id: "printer", name: "printer.fixture.local", detail: "Inside the house"),
+                NamedRow(id: "printer", name: "printer.fixture.local", detail: "192.0.2.10"),
             ],
             cnames: [
                 NamedRow(id: "camera", name: "camera.fixture.local", detail: "printer.fixture.local"),
@@ -224,7 +260,34 @@ extension DNSDesk {
             blockedDomains: [
                 DNSCount(name: "ads.example.test", count: 420),
                 DNSCount(name: "tracker.example.test", count: 180),
-            ]
+            ],
+            clientRecords: [
+                DNSClientRecord(client: "192.0.2.20", name: "Living room", comment: "House"),
+                DNSClientRecord(client: "192.0.2.21", name: "Kitchen display", comment: nil),
+            ],
+            groupRecords: [
+                DNSGroupRecord(id: "default", name: "Default", comment: "4 devices", enabled: true, groupID: 0),
+                DNSGroupRecord(id: "guests", name: "Guests", comment: "No devices yet", enabled: true, groupID: 1),
+            ],
+            domainRules: [
+                DNSDomainRule(id: "ads", name: "ads.example.test", denied: true, exact: true, enabled: true),
+                DNSDomainRule(id: "news", name: "news.example.test", denied: false, exact: true, enabled: true),
+            ],
+            hostRecords: [
+                DNSHostRecord(
+                    record: "192.0.2.10 printer.fixture.local",
+                    address: "192.0.2.10",
+                    hostname: "printer.fixture.local"
+                ),
+            ],
+            cnameRecords: [
+                DNSCnameRecord(
+                    record: "camera.fixture.local,printer.fixture.local",
+                    alias: "camera.fixture.local",
+                    target: "printer.fixture.local"
+                ),
+            ],
+            localNamesWritable: true
         )
     }()
 

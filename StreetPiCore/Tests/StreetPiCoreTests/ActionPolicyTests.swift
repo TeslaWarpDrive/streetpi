@@ -28,6 +28,11 @@ final class ActionPolicyTests: XCTestCase {
         XCTAssertTrue(lists.explanation?.contains("Block lists") ?? false)
         XCTAssertTrue(lists.explanation?.contains("minute") ?? false)
         XCTAssertFalse(ActionPolicy.confirmation(for: .signOutOfAdBlocker).requiresFaceID)
+        let remove = ActionPolicy.confirmation(
+            for: .homeWrite(.removeRule(named: "ads.example.test", denied: true, exact: true))
+        )
+        XCTAssertTrue(remove.requiresFaceID)
+        XCTAssertTrue(remove.explanation?.contains("ads.example.test") ?? false)
     }
 
     func testMailboxAfterFaceIDRefusesTheWrite() throws {

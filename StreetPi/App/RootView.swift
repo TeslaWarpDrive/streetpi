@@ -2,8 +2,12 @@ import SwiftUI
 import StreetPiCore
 
 struct RootView: View {
+    @State private var connections = SecureConnections(
+        store: LiveGate.usesFixtures ? MemorySecretStore() : KeychainSecretStore()
+    )
     @State var clock: Date
-    @State private var screen: HouseScreen
+    @State var screen: HouseScreen
+    @State var receiptRevision = 0
     @State private var section = AppSection.home
     @State var desk: DNSDesk
     @State private var dnsPage: DNSPage?
@@ -15,7 +19,6 @@ struct RootView: View {
     @State var passwordSaved = false
     @State private var showsSetup = false
     @State var dnsSession = DNSSessionHold()
-    @State private var showLaunch: Bool
     @State var presentedPin: String?
     @State var certificateRecovery = CertificateRecovery()
     @State var signedOut = false
@@ -48,7 +51,6 @@ struct RootView: View {
         _mode = State(initialValue: mode)
         _clock = State(initialValue: now)
         let fixtures = LiveGate.usesFixtures
-        _showLaunch = State(initialValue: !fixtures)
         let store = LiveHostStore()
         let netdata = store.netdataText()
         _piHost = State(initialValue: netdata)
@@ -139,7 +141,9 @@ struct RootView: View {
             },
             onDNSPage: { dnsPage = $0 },
             onMachinePage: { machinePage = $0 },
-            onPending: { pending = $0 },
+            onPending: { action in
+                if !sending || action == nil { pending = action }
+            },
             onConfirm: { action in
                 Task { await confirm(action) }
             },
@@ -147,6 +151,7 @@ struct RootView: View {
             onSetupSave: saveSetup,
             onSetupCancel: { showsSetup = false },
             onRefresh: refreshNow,
+            onReadKuma: readServiceChecks,
             piHost: $piHost,
             hostNote: hostNote,
             onCommitHost: commitPiHost,
@@ -164,8 +169,13 @@ struct RootView: View {
             awayLive: isAwayLive,
             gatewayForm: gatewayForm
         )
+        .environment(connections)
         .modifier(AwayKeyNotice(rejected: awayKeyRejected, section: section, hasAwayCard: awayStatus != nil))
-        .launchOverlay(isPresented: $showLaunch)
+        .task(id: actionNotice) {
+            guard let notice = actionNotice, !notice.failed, !notice.pending else { return }
+            try? await Task.sleep(for: .seconds(15))
+            if !Task.isCancelled, notice == actionNotice { actionNotice = nil }
+        }
         .preferredColorScheme(.dark)
         .environment(\.secretStore, KeychainSecretStore())
         .onChange(of: scenePhase) { _, phase in
@@ -303,10 +313,11 @@ struct RootView: View {
         guard LiveReaderGate.opensSockets, currentAccess.watchRefuses == false else { return }
         var failures = 0
         while Task.isCancelled == false, currentAccess.watchRefuses == false {
+            let revision = receiptRevision
             let client = await clientForCurrentSettings()
             let board = await refresh(client, now: Date())
             if Task.isCancelled || currentAccess.watchRefuses { break }
-            apply(board)
+            if revision == receiptRevision { apply(board) }
             failures = board.problem == nil ? 0 : failures + 1
             if mode.looksAgain(readFailed: board.problem == .offline, keyRejected: awayKeyRejected) {
                 noteRead(worked: false)
@@ -319,7 +330,7 @@ struct RootView: View {
     /// A pull looks for the Pi again. A new answer restarts the watch on the right road.
     /// The same road also reads temperature, charts, and monitors, which otherwise wait.
     private func refreshNow() async {
-        guard LiveReaderGate.opensSockets else { return }
+        guard !LiveGate.usesFixtures, LiveReaderGate.opensSockets else { return }
         guard let next = await probeMode() else { return }
         guard next == mode else {
             certificateRecovery.trigger = .manual
@@ -511,9 +522,7 @@ private extension RootView {
         while !Task.isCancelled {
             do {
                 let load = try await readStatusPage()
-                if mode.paintsHouse(readSucceeded: true) {
-                    statusBoard = load.board
-                }
+                presentStatus(load.board)
                 failures = 0
             } catch is CancellationError {
                 return
@@ -563,18 +572,27 @@ private extension RootView {
     }
 
     private func confirm(_ action: HouseholdAction) async {
-        guard !sending else { return }
+        guard !sending, pending == action else { return }
+        let identity = refreshIdentity()
         let before = ActionPolicy.confirmStep(action, mode: mode, faceID: .notAsked)
         if before == .refuse {
             noteRefusedAction()
             return
         }
+        if let reason = action.draftRefusal {
+            pending = nil
+            actionNotice = ActionNotice(title: "That change was not sent.", detail: reason, failed: true)
+            return
+        }
         sending = true
         defer { sending = false }
-        if before == .wait {
-            if await heldAfterFaceID(action) { return }
-        }
+        let faceID: FaceIDPrompt = before == .wait ? await promptForAction(action) : .notAsked
+        let step = ActionPolicy.confirmStep(action, mode: mode, faceID: faceID)
+        if step == .refuse { noteRefusedAction() }
+        guard step == .allow else { return }
         switch action {
+        case .houseControl(let control):
+            await performHouseControl(control, identity: identity, faceID: faceID, connections: connections)
         case .signOutOfAdBlocker:
             store(currentAccess.reduce(.signOut))
             dnsSession.signedIn = false
@@ -591,8 +609,16 @@ private extension RootView {
                 pending = nil
                 return
             }
-            if action == .updateBlockLists, isAwayLive {
-                await startAwayGravity()
+            guard refreshIdentity() == identity, passwordSaved, displayedDNSProblem == nil else {
+                pending = nil
+                actionNotice = ActionNotice(
+                    title: "Check the ad blocker first.",
+                    detail: "Refresh the connection and review the change again.", failed: true
+                )
+                return
+            }
+            if action.runsGravity, isAwayLive {
+                await startAwayGravity(action)
             } else {
                 await performLive(action)
             }
@@ -611,33 +637,11 @@ private extension RootView {
     }
 
     /// Face ID, then the road again. Cancel and failure do not send. A mailbox clears pending.
-    private func heldAfterFaceID(_ action: HouseholdAction) async -> Bool {
+    private func promptForAction(_ action: HouseholdAction) async -> FaceIDPrompt {
         let policy = ActionPolicy.confirmation(for: action)
         let reason = policy.explanation ?? "Confirm this change."
         let prompted = await FaceIDGate.prompt(reason: reason)
-        let faceID: FaceIDPrompt = pending == action ? prompted : .cancelled
-        let step = ActionPolicy.confirmStep(action, mode: mode, faceID: faceID)
-        if step == .refuse { noteRefusedAction() }
-        return step != .allow
-    }
-
-    /// Production calls Pi-hole and shows that answer. It does not edit the fixture desk.
-    private func performLive(_ action: HouseholdAction) async {
-        guard let client = await preparedClient() else {
-            actionNotice = ActionNotice(problem: .needsPassword)
-            pending = nil
-            return
-        }
-        do {
-            let receipt = try await PiholeActions.perform(action, client: client, now: Date())
-            desk = desk.adopting(receipt)
-            actionNotice = ActionNotice(receipt: receipt)
-        } catch let problem as PiholeProblem {
-            actionNotice = ActionNotice(problem: problem)
-        } catch {
-            actionNotice = ActionNotice(problem: .offline)
-        }
-        pending = nil
+        return pending == action ? prompted : .cancelled
     }
 
     func saveStatusPage(address: String, slug: String) {
@@ -656,6 +660,7 @@ private extension RootView {
             return
         }
         StatusPageSlugStore.save(slug)
+        statusBoard = nil
         liveClient.apply(store)
         statusAddress = store.uptimeKumaText()
         statusSlug = StatusPageSlugStore.current()
